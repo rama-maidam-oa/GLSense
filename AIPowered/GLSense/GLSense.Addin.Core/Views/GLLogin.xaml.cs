@@ -807,7 +807,8 @@ namespace GLSense.Addin.Core.Views
                 }
 
                 if (!IsValidCubeResponse(cubeResponse, apiUrl))
-                    return ApiResult<string>.Failure($"No cubes assigned to user \"{AppState.Instance.LoginUserName}\"");
+                    return ApiResult<string>.Failure(GetNoCubesMessage(cubeResponse)
+                        ?? $"No cubes assigned to user \"{AppState.Instance.LoginUserName}\"");
 
                 return ApiResult<string>.Success(cubeResponse);
             }
@@ -820,6 +821,45 @@ namespace GLSense.Addin.Core.Views
             {
                 HandleApiError(ex);
                 return ApiResult<string>.Failure(ex);
+            }
+        }
+
+        // OISR-23041: fallback when the server sends no msg (servers older than the orbitbootapp change).
+        private const string NoCubesGuidanceMessage =
+            "No cubes are assigned to the current user.\n" +
+            "Please ask your Orbit administrator to check the cube setup:\n" +
+            "1. Go to Finance Cubes → select the cube → Actions (⋮) → Assign Role.\n" +
+            "2. Make sure the role assigned to this user in ERP (e.g. General Ledger Super User) is added to the cube's Assigned Roles.\n" +
+            "Note: If the user was created recently, or the role was assigned to the user recently, please wait for the Setup Load to complete and then try again.";
+
+        /// <summary>
+        /// OISR-23041: for a status=success response with an empty records list, returns the server's
+        /// troubleshooting msg (or the built-in guidance if msg is blank). Null for any other response shape.
+        /// </summary>
+        private static string? GetNoCubesMessage(string response)
+        {
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(response);
+                JsonElement root = doc.RootElement;
+
+                if (!root.TryGetProperty(AppConstants.Status, out JsonElement statusElem) ||
+                    statusElem.GetString() != AppConstants.Success ||
+                    !root.TryGetProperty(AppConstants.Records, out JsonElement recordsElem) ||
+                    recordsElem.ValueKind != JsonValueKind.Array ||
+                    recordsElem.GetArrayLength() > 0)
+                {
+                    return null;
+                }
+
+                string? msg = root.TryGetProperty("msg", out JsonElement msgElem) && msgElem.ValueKind == JsonValueKind.String
+                    ? msgElem.GetString()
+                    : null;
+                return string.IsNullOrWhiteSpace(msg) ? NoCubesGuidanceMessage : msg;
+            }
+            catch (JsonException)
+            {
+                return null;
             }
         }
 
