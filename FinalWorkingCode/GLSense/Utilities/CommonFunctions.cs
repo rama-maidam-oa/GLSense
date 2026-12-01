@@ -172,18 +172,13 @@ namespace GLSense.Utilities
             {
                 // Runs synchronously on the calling (STA) thread — Excel COM objects are
                 // apartment-affinitized and must not be touched from a ThreadPool thread.
+                // No FinalReleaseComObject here: a sheet has one RCW per process, so releasing it detached
+                // the same sheet cached by a running refresh/drilldown (CLAUDE.md 34).
                 foreach (Excel.Worksheet worksheet in AppState.Instance.ExcelApp.ActiveWorkbook.Worksheets)
                 {
-                    try
+                    if (worksheet.Name == shtname)
                     {
-                        if (worksheet.Name == shtname)
-                        {
-                            return true;
-                        }
-                    }
-                    finally
-                    {
-                        ExcelComHelper.SafeRelease(worksheet, "Worksheet");
+                        return true;
                     }
                 }
                 await Task.CompletedTask;

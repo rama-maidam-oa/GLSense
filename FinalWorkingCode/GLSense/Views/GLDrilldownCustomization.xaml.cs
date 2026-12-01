@@ -112,6 +112,7 @@ namespace GLSense.Views
 
                     try
                     {
+                        await ConfigureFreshLauncherLoadAsync(webView.CoreWebView2);
                         var result = await _resilience!.NavigateWithRetryAsync(webView.CoreWebView2, finalUrl, cancellationHelper.GetToken());
                         if (!result.IsSuccess)
                         {
@@ -148,6 +149,29 @@ namespace GLSense.Views
                 webView.Visibility = Visibility.Visible;
             }
         }
+
+        // OISR-22803: a cached launcher page / service worker hid newly added Custom Formula actions.
+        private static async Task ConfigureFreshLauncherLoadAsync(CoreWebView2 core)
+        {
+            try
+            {
+                await core.CallDevToolsProtocolMethodAsync(
+                    "Network.setCacheDisabled",
+                    "{\"cacheDisabled\":true}");
+                await core.CallDevToolsProtocolMethodAsync(
+                    "Network.setBypassServiceWorker",
+                    "{\"bypass\":true}");
+
+                LogUtility.LogDebug(
+                    "GLDrilldownCustomization: bypassing the WebView2 cache and service worker for the launcher.");
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogWarn(
+                    $"GLDrilldownCustomization: could not configure a fresh launcher load; continuing with normal navigation. {ex.Message}");
+            }
+        }
+
         private async Task ShowBusyOverlayAsync(CancellationHelper helper, string message)
         {
             await Dispatcher.InvokeAsync(() =>

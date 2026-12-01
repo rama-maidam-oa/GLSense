@@ -1441,3 +1441,22 @@ there.**
   Attachment/job-output downloads (`GLSense_DownloadFile`, `GLSubmittedJobsViewModel`) are awaited, not blocked; no
   ServerWait there.
   **Status: FinalWorkingCode `11.1.1`/`11.1.2`/`11.1.3`.** Build-verified; not yet run in Excel.
+
+## AIPowered 11.1.3 parity port (OISR-23041, OISR-22803, OISR-22877, threading-audit K1/K2)
+
+Ported the AIPowered 11.1.3 fixes from November 2026 that FinalWorkingCode did not have yet:
+- **OISR-23041** (`Views\GLLogin.xaml.cs`): `GetNoCubesMessage` - status=success with an empty records list shows the
+  server's troubleshooting msg, or built-in guidance (role / Setup Load) if msg is blank. Other failures unchanged.
+- **OISR-22803** (`Views\GLDrilldownCustomization.xaml.cs`): `ConfigureFreshLauncherLoadAsync` disables the WebView2 cache
+  and bypasses the service worker before navigating to the launcher, so newly added Custom Formula actions show.
+- **OISR-22877** (`Utilities\DpiAwareWindow.cs`, `Utilities\WindowLoadingPlaceholder.cs`): centering skips a minimized
+  (IsIconic) or off-screen (about -32000,-32000) Excel window and centers on the work area instead of the top-left corner.
+- **K1/K2** (`Utilities\CommonFunctions.SheetExistsAsync`, `Utilities\CommonMethods.CanAccessWorksheet`): no
+  FinalReleaseComObject on enumerated sheets or ActiveWorkbook - one RCW per process, so releasing it detached the sheet/
+  workbook a running refresh/drilldown still holds (same cause as section 34 in AIPowered's log).
+- **Not ported:** 22873 (FWC already reads `ExcelApp.Hwnd` live), 22975 gzip (FWC has no sheet-balances-json call),
+  23022 deadlock (already in FWC), 22823 (AIPowered-only by design), 506a5e0 performance work / ApiHelper step messages /
+  C1 busy guard (depend on AIPowered-only plumbing).
+- **Same-issue sweep:** 22877 - both FWC places that center on Excel's rect fixed (`ExcelWindowPositioning` already
+  checks IsIconic). K1/K2 - the two release sites from the AIPowered audit; no other check done.
+  **Status: FinalWorkingCode `11.1.3`.** Build-verified; not yet run in Excel.
