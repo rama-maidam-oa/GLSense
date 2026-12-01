@@ -1491,7 +1491,13 @@ Second pass of the AIPowered 11.1.3 port (part 1 above). Each item was checked a
   `RunExcelAsync`; the snapshot path (`RemoveGlSenseFormulasFastAsync`/`DeleteOtherSheetsIfWorksheetSnapshotAsync`,
   isolated Excel instance) still reads `_worksheet.Name` off-thread - left as is, AIPowered replaced that path with
   OpenXML in 506a5e0 (part of the not-ported rewrite).
-  **Status: FinalWorkingCode `11.1.3`.** Build-verified; not yet run in Excel.
+  **Status: FinalWorkingCode `11.1.3`.** VM-tested 01-Dec-2026 (Debug build of ae416ec, QA02, cube "102 EBS to Blaze"):
+  C1 - a second Balances-to-Journals start and a second Sheet Refresh while one runs both showed "Another GLSense
+  operation is still running" and only one drilldown sheet was written (the pre-port build eb734f6 ran the second
+  refresh); C2 - ledger switch to Vision Belgium with "Clear sheet" Yes refilled the Segment combo; step messages
+  ("Waiting for the server: balance journal drilldown...", "Response received...") in the log; Excel quit in 4-12 s;
+  no ERROR lines. Not checked: E7 and a successful Sheet/Book Refresh - QA02's sheet-balances upload rejects the test's
+  2-cell workbook ("$B$3=> contains invalid balance parameters"), the same on eb734f6, so a server/data matter.
 
 ## `Drilldowns\DD_FJE.cs` + DDDatatoWorksheet / AddinModule / RibbonStateHelper (Full Journal Entry drilldown, OISR-22823 port)
 
@@ -1513,4 +1519,8 @@ the same Full Journal Entry drilldown:
   a row instead of ~6); the "Converting java date..." progress message is posted once per drilldown, not per value.
 - **Same-issue sweep:** ribbon Subledger enablement is decided in RibbonStateHelper in FWC (AIPowered decides it in the
   host AddinModule) - both places updated. `DD_SL` itself has no sheet-type check.
-  **Status: FinalWorkingCode `11.1.3`.** Build-verified; VM test below.
+  **Status: FinalWorkingCode `11.1.3`.** VM-tested 01-Dec-2026 (QA02, QA's workbook Sheet3!J13): Balances to Journals
+  wrote 47,754 rows in 28-39 s with VIEW_FULL_JOURNAL_ENTRY underlined in #0563C1 and 0 hyperlink objects; the "View
+  Full Journal Entry" route opened `Sheet3_BL_JL_J13_JE_AA10` (A1 "Full Journal Entry", A3 "1~~4444338", 4 lines of
+  header 4444338, tab RGB 255,230,128). The test reached DrilldownFje through the hyperlink route: the VM's synthetic
+  double-click did not reach Excel's grid (selection did not move), so the double-click route itself is a manual check.
