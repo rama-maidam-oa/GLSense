@@ -114,7 +114,22 @@ namespace GLSense.Views
 
             BtnCancel.IsEnabled = true;
 
+            _current = this;
         }
+
+        // OISR-23022: the wait window shown last and not yet closed - ApiHelper.ServerWait reports
+        // "Waiting for the server: ..." in it, so the user sees the time is the server's, not the caller's last step.
+        private static GLWaitWindow? _current;
+
+        /// <summary>Shows <paramref name="message"/> as the step text of the open wait window, if there is one.</summary>
+        internal static void ReportStep(string message)
+        {
+            var win = _current;
+            if (win == null || string.IsNullOrWhiteSpace(message)) return;
+            try { _ = win.Dispatcher.InvokeAsync(() => { if (!win._isClosing) win.SetProcessMessage(message); }); }
+            catch (Exception ex) { LogUtility.LogDebug($"GLWaitWindow.ReportStep: {ex.Message}"); }
+        }
+
         // ---------- Lifecycle & UI ----------
 
         private void OnClosingGate(object sender, CancelEventArgs e)
@@ -131,6 +146,7 @@ namespace GLSense.Views
         private void OnClosedCleanup(object sender, EventArgs e)
         {
             LogUtility.LogDebug("GLWaitWindow.OnClosedCleanup invoked");
+            System.Threading.Interlocked.CompareExchange(ref _current, null, this);
             lock (_closeLock)
             {
                 if (_isClosing) return;

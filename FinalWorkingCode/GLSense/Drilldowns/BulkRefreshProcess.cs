@@ -850,8 +850,10 @@ namespace GLSense.Drilldowns
 
             token.ThrowIfCancellationRequested();
 
+            // R1: read on Excel's thread - this method can run on a ThreadPool thread.
+            string sheetName = await RunExcelAsync(() => sheet.Name);
             await MessageProgressWindowAsync(
-                $"Refreshing worksheet \"{sheet.Name}\".");
+                $"Refreshing worksheet \"{sheetName}\".");
 
             await RunExcelAsync(() =>
             {
@@ -993,13 +995,14 @@ namespace GLSense.Drilldowns
         {
             if (_worksheet == null) return;
 
-            string? originalSheetName = _worksheet.Name;
-            if (string.IsNullOrWhiteSpace(originalSheetName)) return;
-
             await RunExcelAsync(() =>
             {
                 try
                 {
+                    // R1: read on Excel's thread - this method can run on a ThreadPool thread.
+                    string? originalSheetName = _worksheet.Name;
+                    if (string.IsNullOrWhiteSpace(originalSheetName)) return;
+
                     var originalSheet = (Excel.Worksheet)wrkbook.Worksheets[originalSheetName];
                     originalSheet?.Activate();
                 }

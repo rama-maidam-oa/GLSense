@@ -1460,3 +1460,57 @@ Ported the AIPowered 11.1.3 fixes from November 2026 that FinalWorkingCode did n
 - **Same-issue sweep:** 22877 - both FWC places that center on Excel's rect fixed (`ExcelWindowPositioning` already
   checks IsIconic). K1/K2 - the two release sites from the AIPowered audit; no other check done.
   **Status: FinalWorkingCode `11.1.3`.** Build-verified; not yet run in Excel.
+
+## AIPowered 11.1.3 parity port, part 2 (threading audit C1/C2/R1/E7/L3, OISR-23022 step messages, logged-out balances as numbers)
+
+Second pass of the AIPowered 11.1.3 port (part 1 above). Each item was checked against FWC before porting:
+- **C1 busy guard** (`AddinModule.RunExclusive`): refresh (sheet/book/range), snapshot/submit, reset, highlight, cell
+  highlight, hide/unhide rows, segment property/explode, expand (`GLExpandOptions`), discover periods, every balance/
+  journal/subledger drilldown (ribbon and double-click) and the custom-drilldown / attachment hyperlinks refuse a second
+  start while one runs ("Another GLSense operation is still running..."). They share static window/token/sheet fields.
+  `RibHighlight_OnClick`/`RibRefreshRange_OnClick` bodies moved to `RibHighlightAsync`/`RibRefreshRangeAsync`.
+  RunExclusive logs any exception (cancel as WARN), as the handlers' own try/catch did.
+- **C2 ledger switch** (`PerformLedgerChangeAsync`): sheet clear and ribbon update no longer run inside `Task.Run`
+  (COM from an MTA ThreadPool thread can keep EXCEL.EXE alive); only `FillResponsibilitiesAsync` does. The caller
+  `Ribledger_OnChange` is on Excel's thread with a WinForms SynchronizationContext, so the await comes back there.
+- **R1** (`BulkRefreshProcess.RefreshSheetAsync`, `ReactivateOriginalSheet`): `sheet.Name` read via `RunExcelAsync`.
+- **E7** (`GLSenseExcelFunctions.HandleBatchCalculation`): "Click Refresh..." is no longer cached over the last good value.
+- **Logged-out GetBalance** returns the cached value through `GetResultValue` (a number, not text - the cell's number
+  format no longer looks reset to General). From AIPowered 506a5e0.
+- **L3** (`AddinModule_OnRibbonLoaded`): body moved to `LoadOnRibbonLoaded`, wrapped in try/catch + message box, so an
+  exception never reaches Office (which can disable the add-in).
+- **OISR-23022 step messages**: `ApiHelper.ServerWait` reports "Waiting for the server: <endpoint>...", "Receiving the
+  server's response..." and "Response received..." in the open `GLWaitWindow` (`GLWaitWindow.ReportStep`, tracks the
+  window shown last). DD_BL "Creating balance dto..." -> "Preparing the balance request...".
+- **Already in FWC / not applicable:** E1 (FWC's IsLoginCompleted check is where AIPowered copied it from), L1/L10
+  (AIPowered loader/update only).
+- **Not ported - separate project:** the rest of AIPowered 506a5e0 (JSON sheet-balances refresh up to 4 in parallel,
+  OpenXML snapshot, progress windows on their own UI thread, logger buffering) - a ~2,800-line pipeline rewrite.
+- **Same-issue sweep:** C1 - every fire-and-forget long operation in `AddinModule` listed above; window-launch buttons
+  (modal dialogs) not guarded, as in AIPowered. R1 - the refresh path's other `sheet.Name` reads are inside
+  `RunExcelAsync`; the snapshot path (`RemoveGlSenseFormulasFastAsync`/`DeleteOtherSheetsIfWorksheetSnapshotAsync`,
+  isolated Excel instance) still reads `_worksheet.Name` off-thread - left as is, AIPowered replaced that path with
+  OpenXML in 506a5e0 (part of the not-ported rewrite).
+  **Status: FinalWorkingCode `11.1.3`.** Build-verified; not yet run in Excel.
+
+## `Drilldowns\DD_FJE.cs` + DDDatatoWorksheet / AddinModule / RibbonStateHelper (Full Journal Entry drilldown, OISR-22823 port)
+
+Ported from AIPowered 11.1.3 (bc82999, 251e0a1, and the FJE part of 54137c0 / OISR-23022) so FinalWorkingCode 11.1.3 has
+the same Full Journal Entry drilldown:
+- **Journal sheet:** the server's VIEW_FULL_JOURNAL_ENTRY column is styled like a link (`StyleAsLink`, Office link blue
+  #0563C1, also used now by SUBLEDGER_DRILL_DOWN); FJE_DD_PARAMETERS ("ledgerId~~headerId") is hidden (InternalHeaders).
+  No hyperlink objects - one Hyperlinks.Add per row took 4 min for 47,754 rows (OISR-23022).
+- **Double-click** a VIEW_FULL_JOURNAL_ENTRY cell (`AddinModule.ResolveDrilldownType` -> "JE", checked before the
+  journals->SL rule) runs `DrilldownFje` (new `Drilldowns\DD_FJE.cs`, modelled on DD_SL): POST
+  `journal-entry-drilldown?cubeId=` with `{journalEntries:[{ledgerId,headerId}], metadata:[local JOURNAL metadata or
+  empty]}`, writes ddType JE: sheet `{sheet}_JE_{cell}`, A1 "Full Journal Entry", A3 the FJE_DD_PARAMETERS value, tab a
+  deeper journals yellow (255,230,128). Old per-cell hyperlinks (ScreenTip "View Full Journal Entry") still work via
+  SheetFollowHyperlink, checked before the attachment fallback.
+- **JE sheet = journal data:** subledger + attachment links (`IsJournalOrSubledger` includes JE; no FJE links on the
+  JE sheet itself), JOURNAL local metadata, and Subledger drilldown enabled - double-click (`IsJournalsDrilldown`) and
+  the ribbon button (`RibbonStateHelper.IsSubledgerDrilldownSheet`) both accept A1 "FULL JOURNAL ENTRY" or a `_JE_` name.
+- **Also from 54137c0:** attachment and custom-drilldown links use `AddSelfHyperlinks` (values read once, ~2 Excel calls
+  a row instead of ~6); the "Converting java date..." progress message is posted once per drilldown, not per value.
+- **Same-issue sweep:** ribbon Subledger enablement is decided in RibbonStateHelper in FWC (AIPowered decides it in the
+  host AddinModule) - both places updated. `DD_SL` itself has no sheet-type check.
+  **Status: FinalWorkingCode `11.1.3`.** Build-verified; VM test below.

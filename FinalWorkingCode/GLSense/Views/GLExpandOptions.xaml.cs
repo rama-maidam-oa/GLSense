@@ -57,7 +57,7 @@ namespace GLSense.Views
                 // it runs.
                 Close();
 
-                _ = SegmentDiscoverer.SegmentAction(actionType, byColumns);
+                _ = AddinModule.RunExclusive("SegmentAction", () => SegmentDiscoverer.SegmentAction(actionType, byColumns));
             }
             catch (Exception ex)
             {

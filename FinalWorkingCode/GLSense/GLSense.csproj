@@ -136,6 +136,7 @@
     <Compile Include="Drilldowns\DDDatatoWorksheet.cs" />
     <Compile Include="Drilldowns\DD_BL.cs" />
     <Compile Include="Drilldowns\DD_ExcelPrecedents.cs" />
+    <Compile Include="Drilldowns\DD_FJE.cs" />
     <Compile Include="Drilldowns\DD_JL.cs" />
     <Compile Include="Drilldowns\DD_SL.cs" />
     <Compile Include="Drilldowns\DrillCellHighlighter.cs" />

@@ -664,7 +664,10 @@ namespace GLSense
                 try
                 {
                     object result = GetBatchResult(formulaCompressed);
-                    UpdateCache(formulaCompressed, result);
+                    // E7: a formula the batch has no balance for gets "Click Refresh..."; caching that would
+                    // overwrite the last good value, which the logged-out and cache paths then show.
+                    if (!(result is string s && s == GLClicktoRefresh))
+                        UpdateCache(formulaCompressed, result);
                     return result;
                 }
                 catch (Exception ex)
@@ -2224,7 +2227,9 @@ namespace GLSense
                     // Check cache first (if logged out)
                     if (!AppState.Instance.IsLoginCompleted)
                     {
-                        asyncCallObject.ReturnResult(HandleNotLoggedIn(formulaCompressed));
+                        // The cache stores text; return a number like the logged-in cache path does, or Excel shows the
+                        // balance as text and ignores the cell's number format (looked like "format reset to General").
+                        asyncCallObject.ReturnResult(GetResultValue(HandleNotLoggedIn(formulaCompressed)));
                         return;
                     }
 

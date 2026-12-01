@@ -456,6 +456,13 @@ namespace GLSense.Drilldowns
                     actualColName,
                     tableObjName);
 
+                ApplyFullJournalEntryLinks(
+                    ws,
+                    ddType,
+                    aliasColName,
+                    actualColName,
+                    tableObjName);
+
                 customDrilldownExists |= ApplyCustomDrilldownAndFormula(
                     ws,
                     metadataDict,
@@ -515,8 +522,7 @@ namespace GLSense.Drilldowns
                     return;
                 }
 
-                dataBody.Font.Color = ColorTranslator.ToOle(Color.Blue);
-                dataBody.Font.Underline = Excel.XlUnderlineStyle.xlUnderlineStyleSingle;
+                StyleAsLink(dataBody);
             }
             catch (Exception ex)
             {
@@ -524,9 +530,19 @@ namespace GLSense.Drilldowns
             }
         }
 
+        // Double-click columns (SUBLEDGER_DRILL_DOWN, VIEW_FULL_JOURNAL_ENTRY) look like Excel links: single underline
+        // and the Office hyperlink blue #0563C1 (BGR 0xC16305). OISR-23022: both use this one helper.
+        private static void StyleAsLink(Excel.Range range)
+        {
+            range.Font.Underline = Excel.XlUnderlineStyle.xlUnderlineStyleSingle;
+            range.Font.Color = 0xC16305;
+        }
+
+        // "JE" (Full Journal Entry, OISR-22823) is journal data too: it gets the same subledger
+        // and attachment links as a journals sheet.
         private static bool IsJournalOrSubledger(string ddType)
         {
-            return ddType == "JL" || ddType == "BL_JL";
+            return ddType == "JL" || ddType == "BL_JL" || ddType == "JE";
         }
 
         private static bool IsSubledgerColumn(string aliasColName, string actualColName)
@@ -568,10 +584,96 @@ namespace GLSense.Drilldowns
                 return;
             }
 
-            foreach (Excel.Range cell in range)
+            if (DD_win != null)
+                _ = DD_win.Dispatcher.InvokeAsync(() => DD_win.SetProcessMessage("Adding attachment hyperlinks..."));
+            AddSelfHyperlinks(ws, range, "Journals Attachments Link", "attachment hyperlink");
+        }
+
+        // OISR-23022: one hyperlink per non-empty cell of a one-column table range, each pointing at its own cell (the
+        // SheetFollowHyperlink handler reads the clicked cell and the ScreenTip). Values are read in one call and the
+        // addresses built here, so a row costs a Range lookup + Hyperlinks.Add - the old per-cell loop also enumerated
+        // the cell and read Value2/Value/Address (~6 Excel calls a row). Excel can't create separate per-cell links in
+        // one call (a multi-cell Hyperlinks.Add makes ONE link spanning the range, which loses the clicked row).
+        private void AddSelfHyperlinks(Excel.Worksheet ws, Excel.Range columnRange, string screenTip, string logContext)
+        {
+            int firstRow = columnRange.Row;
+            string col = ColumnLetters(columnRange.Column);
+            object raw = columnRange.Value2;
+            object[,] values = raw as object[,];
+            int count = values != null ? values.GetLength(0) : 1;
+            int lb0 = values != null ? values.GetLowerBound(0) : 0, lb1 = values != null ? values.GetLowerBound(1) : 0;
+            var links = ws.Hyperlinks;
+
+            for (int i = 0; i < count; i++)
             {
-                AddAttachmentHyperlink(cell);
+                Dd_token.ThrowIfCancellationRequested();
+                var displayText = (values != null ? values[lb0 + i, lb1] : raw)?.ToString();
+                if (string.IsNullOrWhiteSpace(displayText))
+                    continue;
+
+                string address = "$" + col + "$" + (firstRow + i);
+                try
+                {
+                    links.Add(
+                        Anchor: ws.Range[address],
+                        Address: string.Empty,
+                        SubAddress: address,
+                        ScreenTip: screenTip,
+                        TextToDisplay: displayText);
+                }
+                catch (Exception ex)
+                {
+                    LogUtility.LogException(ex, $"Error adding {logContext} to '{ws.Name}'!{address}");
+                }
             }
+        }
+
+        private static string ColumnLetters(int column)
+        {
+            string letters = string.Empty;
+            for (int n = column; n > 0; n = (n - 1) / 26)
+                letters = (char)('A' + (n - 1) % 26) + letters;
+            return letters;
+        }
+
+        // OISR-22823: on a journal sheet, the VIEW_FULL_JOURNAL_ENTRY cells open the row's full journal entry
+        // (DrilldownFje reads the row's hidden FJE_DD_PARAMETERS value). They are styled like links and run on a
+        // double-click (AddinModule.ResolveDrilldownType -> "JE"); no hyperlink objects - one Hyperlinks.Add per row
+        // took ~5.3 ms on Excel's thread (47,754 rows = 4 min) and a sheet holds at most 66,530 hyperlinks (OISR-23022).
+        // Sheets made by an AIPowered build with per-cell hyperlinks are still recognised by FullJournalEntryScreenTip.
+        internal const string FullJournalEntryColumn = "VIEW_FULL_JOURNAL_ENTRY";
+        internal const string FullJournalEntryParamsColumn = "FJE_DD_PARAMETERS";
+        internal const string FullJournalEntryScreenTip = "View Full Journal Entry";
+
+        private void ApplyFullJournalEntryLinks(
+            Excel.Worksheet ws,
+            string ddType,
+            string aliasColName,
+            string actualColName,
+            string tableObjName)
+        {
+            // Not on a Full Journal Entry sheet itself: every row there is the same journal entry.
+            if (!IsJournalOrSubledger(ddType) || ddType == "JE")
+            {
+                return;
+            }
+
+            if (!StringEquals(aliasColName, FullJournalEntryColumn) &&
+                !StringEquals(actualColName, FullJournalEntryColumn))
+            {
+                return;
+            }
+
+            if (DD_win != null)
+                _ = DD_win.Dispatcher.InvokeAsync(() => DD_win.SetProcessMessage("Styling full journal entry links..."));
+
+            var range = GetColumnDataBodyRange(ws, tableObjName, aliasColName, "full journal entry links");
+            if (range == null)
+            {
+                return;
+            }
+
+            StyleAsLink(range);
         }
 
         private static bool IsAttachmentColumn(string aliasColName, string actualColName)
@@ -605,44 +707,6 @@ namespace GLSense.Drilldowns
             {
                 LogUtility.LogException(ex);
                 return dummyRange;
-            }
-        }
-
-        private void AddAttachmentHyperlink(Excel.Range cell)
-        {
-            var val = cell.Value2 ?? cell.Value;
-            var displayText = val?.ToString();
-
-            if (DD_win != null)
-                _ = DD_win.Dispatcher.InvokeAsync(() => DD_win.SetProcessMessage("Adding attachment hyperlinks..."));
-
-            if (string.IsNullOrWhiteSpace(displayText))
-            {
-                return;
-            }
-
-            try
-            {
-                var subAddress = cell.get_Address(
-                                Type.Missing,
-                                Type.Missing,
-                                Excel.XlReferenceStyle.xlA1,
-                                false,
-                                Type.Missing);
-
-                cell.Hyperlinks.Add(
-                    Anchor: cell,
-                    Address: string.Empty,
-                    SubAddress: subAddress,
-                    ScreenTip: "Journals Attachments Link",
-                    TextToDisplay: displayText);
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(
-                    ex,
-                    $"Error adding attachment hyperlink to '{cell.Worksheet.Name}'!" +
-                    $"{cell.Address[Type.Missing, Type.Missing, Excel.XlReferenceStyle.xlA1, Type.Missing, Type.Missing]}");
             }
         }
 
@@ -771,10 +835,7 @@ namespace GLSense.Drilldowns
                 return true; // config exists even if range failed
             }
 
-            foreach (Excel.Range cell in range)
-            {
-                AddCustomDrilldownHyperlink(cell);
-            }
+            AddSelfHyperlinks(ws, range, "Custom Drilldown", "custom drilldown hyperlink");
 
             return true;
         }
@@ -808,41 +869,6 @@ namespace GLSense.Drilldowns
                     $"{MethodBase.GetCurrentMethod().Name}|Issue in setting the column range for custom drilldown configuration. " +
                     $"Column Name [ {actualColName} ] and display name [{aliasColName} ]");
                 return dummyRange;
-            }
-        }
-
-        private static void AddCustomDrilldownHyperlink(Excel.Range cell)
-        {
-            try
-            {
-                var val = cell.Value2 ?? cell.Value;
-                var displayText = val?.ToString();
-
-                if (string.IsNullOrWhiteSpace(displayText))
-                {
-                    return;
-                }
-
-                var subAddress = cell.get_Address(
-                                Type.Missing,
-                                Type.Missing,
-                                Excel.XlReferenceStyle.xlA1,
-                                false,
-                                Type.Missing);
-
-                cell.Hyperlinks.Add(
-                    Anchor: cell,
-                    Address: string.Empty,
-                    SubAddress: subAddress,
-                    ScreenTip: "Custom Drilldown",
-                    TextToDisplay: displayText);
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(
-                    ex,
-                    $"Exception applying hyperlink to range '{cell.Worksheet.Name}'!" +
-                    $"{cell.Address[Type.Missing, Type.Missing, Excel.XlReferenceStyle.xlA1, Type.Missing, Type.Missing]}");
             }
         }
 
@@ -884,7 +910,8 @@ namespace GLSense.Drilldowns
             StringComparer.OrdinalIgnoreCase)
             {
                 "DRILL_DOWN1", "DRILLDOWN1", "DRILL_DOWN2", "DRILLDOWN2",
-                "DRILL_DOWN3", "DRILLDOWN3", "DRILL_DOWN4", "DRILLDOWN4", "SUBLEDGER_VIEW"
+                "DRILL_DOWN3", "DRILLDOWN3", "DRILL_DOWN4", "DRILLDOWN4", "SUBLEDGER_VIEW",
+                FullJournalEntryParamsColumn // OISR-22823: hidden, read by DrilldownFje
             };
 
         private static bool IsInternalHeader(string headerText)
@@ -1759,15 +1786,22 @@ namespace GLSense.Drilldowns
             return javaLongStr;
         }
 
+        private bool _dateStepShown;
+
         private string JavaDateConv(long? javaLong)
         {
             // Null or zero → empty string (same as VB)
             if (javaLong == null || javaLong == 0)
                 return string.Empty;
 
-            if (DD_win != null)
+            // Once per drilldown: posting it per value queued 95,508 messages on the progress window for a 47,754-row
+            // journal drilldown, so the window showed steps long after they had finished (OISR-23022).
+            if (DD_win != null && !_dateStepShown)
+            {
+                _dateStepShown = true;
                 _ = DD_win.Dispatcher.InvokeAsync(() =>
                   DD_win.SetProcessMessage("Converting java date to excel supported date..."));
+            }
 
             try
             {
@@ -2066,6 +2100,7 @@ namespace GLSense.Drilldowns
                 DrilldownType.BL => "BALANCE",
                 DrilldownType.JL => "JOURNAL",
                 DrilldownType.SL => "SUBLEDGER",
+                DrilldownType.JE => "JOURNAL",
                 DrilldownType.BL_JL => "JOURNAL",
                 DrilldownType.BL_SL => "SUBLEDGER",
                 DrilldownType.BLDD_SL => "SUBLEDGER",
