@@ -1524,3 +1524,49 @@ the same Full Journal Entry drilldown:
   Full Journal Entry" route opened `Sheet3_BL_JL_J13_JE_AA10` (A1 "Full Journal Entry", A3 "1~~4444338", 4 lines of
   header 4444338, tab RGB 255,230,128). The test reached DrilldownFje through the hyperlink route: the VM's synthetic
   double-click did not reach Excel's grid (selection did not move), so the double-click route itself is a manual check.
+
+## AIPowered 11.1.3 parity port, part 3 (balance refresh / snapshot rewrite: 506a5e0, OISR-22975 gzip)
+
+The last piece left out of parts 1-2. Ported from AIPowered 11.1.3 (its CLAUDE.md 112-127, 132):
+- **JSON refresh** (`Drilldowns\BulkRefreshProcess.cs` + new `BulkRefreshProcess.Json.cs`): Sheet/Book Refresh and
+  Sheet/Book Snapshot no longer zip-upload the workbook to `/sheet-balances`. GetBalance calls are read from the live
+  workbook (arguments resolved by bulk reads, no recalculation), de-duplicated by the UDF's own cache key
+  (`GLSenseExcelFunctions.XLLContainer.BuildGetBalanceKey`, now also used by `GLSense_GetBalance`), and sent as
+  `/sheet-balances-json` requests, one per worksheet (100k split), up to 4 in parallel, gzip body (OISR-22975; HTTP
+  400/415 -> resend plain JSON for the rest of that refresh). Results fill CalculatedBalances/PreComputedBalances as before;
+  step 5 (Dirty/Calculate write-back) is unchanged. Progress text: "Worksheets 1-3 of 3: waiting for the server to return
+  n balances for m formulas." Debug on: full responses saved to Temp via LargeLogText; a failed request's response is
+  logged as WARN either way. `BalanceDto.BeginBatchLookupCache` makes ledger/segment/activity lookups once per refresh.
+- **OpenXML snapshot** (new `Drilldowns\SnapshotOpenXml.cs`, System.IO.Compression + XDocument only - no new package):
+  SaveCopyAs straight to the chosen file, then the GLSense cells of the copy are rewritten in its package (no hidden
+  second Excel, no `RemoveGlSenseFormulasFastAsync`/`DeleteOtherSheetsIfWorksheetSnapshotAsync`, both deleted). Sheet
+  snapshot keeps only its sheet; references/names to deleted sheets become #REF!. Rules: file header.
+- **Progress window on its own UI thread** (new `Utilities\ProgressWindowHost.cs`, used by `BalanceRefresh` only): the
+  refresh/snapshot window keeps painting while Excel works; owned by the active Excel window; thread stops 10 s after
+  the operation's CancellationHelper is disposed (`CancellationHelper.OnDisposed`) and at add-in shutdown. Falls back to
+  the old main-thread window if it can't be created. `DpiAwareWindow`: a window built off the main WPF thread wires its
+  handlers inline (InvokeOnWpfThread would touch it from the wrong thread) and skips the shared loading placeholder;
+  `GLWaitWindow` closed on that thread doesn't call Excel's object model (RestoreOwnerFocusOnClosed brings Excel forward).
+  `GLWaitWindow.ReportStep` (OISR-23022 server-wait steps) works for it unchanged.
+- **Order:** saved check, formulas exist, broken links and the snapshot save dialog all run before the window opens
+  (Submit-snapshot: formulas + broken links). `RefreshPerf:` timings in the debug log.
+- **Logging** (`Utilities\LogUtility.cs`, AIPowered 113): a debug buffer flushes at 2,000 lines / 512K chars in 500-line
+  chunks; warnings/errors/exceptions flush the context first (it now appears above them); full inner-exception chain.
+  `GLSense_GetBalance` writes one debug line per call (`[batch|cache|single refresh]`), was three.
+- **Already in FWC (not redone):** copy-marquee fix, OISR-22901, logged-out balances as numbers, E7, R1, C1 busy guard,
+  OISR-23022 step messages.
+- **Not ported:** ProgressWindowHost for the other GLWaitWindow users (drilldowns, reset, highlight, discoverers - AIP 114
+  moved all 15); they still use the main-thread window.
+- **Fix found in the VM test (FWC only so far - AIPowered has the same gap):** a snapshot saves the copy first and turns
+  it into values last, so when a step in between failed (QA02 rejecting one sheet's balances) the user's snapshot file
+  was left with every GLSense formula live. `BulkRefreshProcess.DeleteFailedSnapshotCopy` now removes it on any failure
+  after the copy (WARN "Snapshot failed - removed the unfinished copy ...").
+- **Server behaviour to know:** sheet-balances-json fails a whole worksheet's request when one formula is invalid (QA's
+  "AABCJ MULTI (3)": "Start and End periods are required for CTD", "AABCJ MULTI": "Budget Name is required") - that sheet
+  stays "Click Refresh...", the rest refresh. The client then also treats that HTTP 400 as "gzip not supported" and
+  resends uncompressed for the rest of the refresh (harmless). Same in AIPowered.
+  **Status: FinalWorkingCode `11.1.3`.** VM-tested 01-Dec-2026 (Debug, QA02, cube "102 EBS to Blaze", QA's 8-sheet
+  workbook): Sheet Refresh 6-8 s per sheet and Book Refresh 8 s for 6 sheets (gzip accepted; old upload path was
+  4-20 min per sheet on QA02), counts unchanged on the 4 valid sheets; Sheet snapshot (Sheet3 only, 6 numbers, no
+  GLSense formulas) 12 s; Book snapshot 14 s (6 sheets, 978 numbers, no formulas, no "Click Refresh..."); failed Book
+  snapshot left no file; snapshot files open without a repair prompt; no ERROR lines; Excel quit in 8-52 s.

@@ -85,7 +85,12 @@ namespace GLSense.Utilities
 
                 WpfAppManager.EnsureApplication();
 
-                WpfAppManager.InvokeOnWpfThread(() =>
+                // A progress window built on its own UI thread (ProgressWindowHost) is set up right here: `this` belongs
+                // to that thread, and marshalling to the main WPF thread would throw (and block on a busy Excel).
+                Action<Action> run = Application.Current?.Dispatcher.CheckAccess() == false
+                    ? (Action<Action>)(a => a())
+                    : WpfAppManager.InvokeOnWpfThread;
+                run(() =>
                 {
                     try
                     {
@@ -345,9 +350,14 @@ namespace GLSense.Utilities
                 // Falls back to a small generic box near Excel (inside
                 // WindowLoadingPlaceholder itself) if this window's size isn't resolved
                 // yet, e.g. DisableAutoSizing dialogs.
-                int placeholderGen = WindowLoadingPlaceholder.ShowMatching(
-                    Left, Top, ResolveExpectedWidth(), ResolveExpectedHeight(), _excelOwnerHwnd);
-                HookPlaceholderDismissal(placeholderGen);
+                // The shared placeholder lives on the main WPF thread; a window on its own UI thread (progress
+                // window, ProgressWindowHost) paints by itself and must not touch it (AIPowered CLAUDE.md 112).
+                if (Application.Current?.Dispatcher.CheckAccess() == true)
+                {
+                    int placeholderGen = WindowLoadingPlaceholder.ShowMatching(
+                        Left, Top, ResolveExpectedWidth(), ResolveExpectedHeight(), _excelOwnerHwnd);
+                    HookPlaceholderDismissal(placeholderGen);
+                }
             }
             catch (Exception ex)
             {

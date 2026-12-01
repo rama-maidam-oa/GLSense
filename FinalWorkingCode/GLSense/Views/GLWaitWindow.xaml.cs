@@ -169,7 +169,10 @@ namespace GLSense.Views
                 {
                     LogUtility.LogWarn($"GLWaitWindow.OnClosedCleanup: exception disposing helper (ignored): {ex.Message}");
                 }
-                ExcelWindowHelper.ActivateExcelMainWindow(GLSense.AppState.Instance.ExcelApp);
+                // On its own UI thread (ProgressWindowHost) a call into Excel's object model would cross threads and wait
+                // on a busy Excel; DpiAwareWindow.RestoreOwnerFocusOnClosed brings the Excel owner forward instead.
+                if (Application.Current?.Dispatcher.CheckAccess() == true)
+                    ExcelWindowHelper.ActivateExcelMainWindow(GLSense.AppState.Instance.ExcelApp);
             }
         }
         /// <summary>

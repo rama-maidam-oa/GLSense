@@ -69,6 +69,13 @@ namespace GLSense.Drilldowns
 
             try
             {
+                // Validations first, so a failing one shows its message without a progress window flashing up first.
+                if (!await ValidateBalanceFormulasExistAsync())
+                    return;
+
+                if (!await ValidateNoBrokenLinksAsync())
+                    return;
+
                 Win = CreateAndShowProgressWindow(_ctsHelper);
                 if (Win == null)
                 {
@@ -77,14 +84,6 @@ namespace GLSense.Drilldowns
                 }
 
                 await InitializeProgressWindowAsync("Processing request...");
-
-                Token.ThrowIfCancellationRequested();
-
-                if (!await ValidateBalanceFormulasExistAsync())
-                    return;
-
-                if (!await ValidateNoBrokenLinksAsync())
-                    return;
 
                 Token.ThrowIfCancellationRequested();
 
@@ -348,6 +347,7 @@ namespace GLSense.Drilldowns
         public async Task RefreshBalancesInternalAsync(string RefreshType, string RefreshMode)
         {
             using (new LogUtility.LogScope($"RefreshBalancesInternalAsync ({RefreshType}, {RefreshMode})"))
+            using (PerformanceHelper.MeasureExecutionTime($"RefreshPerf: TOTAL {RefreshType} ({RefreshMode}) incl. any prompts"))
             {
             bool showMessage = false;
             string completionMessage = string.Empty;
@@ -365,12 +365,30 @@ namespace GLSense.Drilldowns
                 // error message. ValidateWorkbookIsSavedAsync/ValidateBalanceFormulasExistAsync
                 // both call MessageProgressWindowAsync internally, which is a safe no-op
                 // when Win is still null (see its own null-check), so it's safe to run these
-                // before the window exists. Broken-links and the snapshot-path prompt are
-                // NOT part of this reordering - they intentionally still run after the
-                // window is up, unchanged from before.
-                if (!await ValidateWorkbookIsSavedAsync()) return;
-                if (!await ValidateBalanceFormulasExistAsync()) return;
+                // before the window exists. Broken links and the snapshot-path prompt now run
+                // before it too (AIPowered 506a5e0).
+                using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: pre 1 check workbook saved"))
+                    if (!await ValidateWorkbookIsSavedAsync()) return;
+                using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: pre 2 check balance formulas exist"))
+                    if (!await ValidateBalanceFormulasExistAsync()) return;
+                using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: pre 3 check broken links"))
+                    if (!await ValidateNoBrokenLinksAsync()) return;
 
+                Token.ThrowIfCancellationRequested();
+
+                bool isSnapshot = IsSnapshotMode();
+                string snapshotFilePath = string.Empty;
+
+                // The snapshot save dialog comes BEFORE the progress window: a window hidden for the dialog before its
+                // first paint stayed invisible for the whole snapshot (AIPowered CLAUDE.md 118).
+                if (isSnapshot)
+                {
+                    snapshotFilePath = await PromptForSnapshotPathAsync(Token);
+                    Token.ThrowIfCancellationRequested();
+                    if (string.IsNullOrEmpty(snapshotFilePath)) return;
+                }
+
+                // All checks and prompts done: the progress window opens now and stays up until the end.
                 Win = CreateAndShowProgressWindow(_ctsHelper);
 
                 if (Win == null)
@@ -381,28 +399,16 @@ namespace GLSense.Drilldowns
 
                 await InitializeProgressWindowAsync("Processing request...");
 
-                if (!await ValidateNoBrokenLinksAsync()) return;
-
                 Token.ThrowIfCancellationRequested();
 
-                bool isSnapshot = IsSnapshotMode();
-                string snapshotFilePath = string.Empty;
-
-                if (isSnapshot)
-                {
-                    snapshotFilePath = await PromptForSnapshotPathAsync(Token);
-                    Token.ThrowIfCancellationRequested();
-                    if (string.IsNullOrEmpty(snapshotFilePath)) return;
-                }
-
-                Token.ThrowIfCancellationRequested();
-
-                await CollectBalanceFormulasAsync(RefreshMode);
+                using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: pre 4 collect balance formulas"))
+                    await CollectBalanceFormulasAsync(RefreshMode);
 
                 if (_state.VersionCheck)
                 {
                     Token.ThrowIfCancellationRequested();
-                    await ValidateAndUpdateFormulasIfNeededAsync();
+                    using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: pre 5 validate/update formula versions (VCheck on)"))
+                        await ValidateAndUpdateFormulasIfNeededAsync();
                 }
 
                 await MessageProgressWindowAsync("Saving copy and preparing for refresh...");
@@ -585,11 +591,9 @@ namespace GLSense.Drilldowns
 
             try
             {
-                if (Win.Dispatcher.CheckAccess())
-                {
-                    Win.RequestClose();
-                }
-                await Win.Dispatcher.InvokeAsync(() => Win.RequestClose());
+                // Its thread may already have shut down once the window closed (cancel, or an earlier close call).
+                if (!Win.Dispatcher.HasShutdownStarted)
+                    await Win.Dispatcher.InvokeAsync(() => Win.RequestClose());
             }
             catch (Exception ex)
             {
@@ -858,6 +862,12 @@ namespace GLSense.Drilldowns
 
         private GLWaitWindow? CreateAndShowProgressWindow(CancellationHelper? cts)
         {
+            // Own UI thread, so the window keeps painting while Excel calculates (AIPowered CLAUDE.md 112/114).
+            GLWaitWindow? hosted = ProgressWindowHost.Show(cts);
+            if (hosted != null)
+                return hosted;
+
+            // Fallback: the old window on the main WPF (Excel) thread - freezes while Excel is busy, but the refresh runs.
             try
             {
                 return WpfAppManager.InvokeOnWpfThread(() =>

@@ -2105,6 +2105,31 @@ namespace GLSense
                 return segmentPiece.Trim().Trim('"');
             }
 
+            /// <summary>
+            /// GLSense_GetBalance's 31 parameters (11 fixed + 20 segments, ";" form expanded) and cache key from its 31
+            /// arguments. Shared with the JSON refresh (BulkRefreshProcess.Json) so the keys it stores in
+            /// PreComputedBalances match the UDF's lookup by construction.
+            /// </summary>
+            internal static string BuildGetBalanceKey(object?[] args, out object[] parameters)
+            {
+                var segmentValues = new string[20];
+                for (int i = 0; i < 20; i++)
+                    segmentValues[i] = GetSegmentString(args[11 + i]);
+
+                if (!string.IsNullOrWhiteSpace(segmentValues[0]) && segmentValues[0].Contains(";"))
+                {
+                    var combinedSegments = SplitCombinedSegments(segmentValues[0]);
+                    for (int i = 0; i < segmentValues.Length && i < combinedSegments.Length; i++)
+                        segmentValues[i] = combinedSegments[i];
+                }
+
+                var parametersList = new List<object>(31);
+                for (int i = 0; i < 11; i++) parametersList.Add(args[i]!);
+                parametersList.AddRange(segmentValues);
+                parameters = parametersList.ToArray();
+                return FormulaCacheString(parameters);
+            }
+
             private static string[] SplitCombinedSegments(string combinedSegment)
             {
                 return combinedSegment
@@ -2153,8 +2178,6 @@ namespace GLSense
             {
                 try
                 {
-                    LogUtility.LogDebug($"GLSense_GetBalance invoked. LedgerName={LedgerName}, Activity={Activity}, Period={Period}, BalanceType={BalanceType}, CurrencyCode={CurrencyCode}, TranslatedFlag={TranslatedFlag}, ActualFlag={ActualFlag}, BudorEncName={BudorEncName}, JESource={JESource}, JECategory={JECategory}, ChangeSign={ChangeSign}");
-
                     if (AppState.Instance.ResetFormulas)
                     {
                         LogUtility.LogDebug("GLSense_GetBalance: ResetFormulas is active, returning click-to-refresh placeholder.");
@@ -2162,58 +2185,16 @@ namespace GLSense
                         return;
                     }
 
-                    string seg1Str = GetSegmentString(Seg1);
-                    string seg2Str = GetSegmentString(Seg2);
-                    string seg3Str = GetSegmentString(Seg3);
-                    string seg4Str = GetSegmentString(Seg4);
-                    string seg5Str = GetSegmentString(Seg5);
-                    string seg6Str = GetSegmentString(Seg6);
-                    string seg7Str = GetSegmentString(Seg7);
-                    string seg8Str = GetSegmentString(Seg8);
-                    string seg9Str = GetSegmentString(Seg9);
-                    string seg10Str = GetSegmentString(Seg10);
-                    string seg11Str = GetSegmentString(Seg11);
-                    string seg12Str = GetSegmentString(Seg12);
-                    string seg13Str = GetSegmentString(Seg13);
-                    string seg14Str = GetSegmentString(Seg14);
-                    string seg15Str = GetSegmentString(Seg15);
-                    string seg16Str = GetSegmentString(Seg16);
-                    string seg17Str = GetSegmentString(Seg17);
-                    string seg18Str = GetSegmentString(Seg18);
-                    string seg19Str = GetSegmentString(Seg19);
-                    string seg20Str = GetSegmentString(Seg20);
-
-
-                    var segmentValues = new[]
+                    // Same builder as the JSON refresh, so its PreComputedBalances keys match this lookup.
+                    BuildGetBalanceKey(new object?[]
                     {
-                        seg1Str, seg2Str, seg3Str, seg4Str, seg5Str, seg6Str, seg7Str, seg8Str, seg9Str, seg10Str,
-                        seg11Str, seg12Str, seg13Str, seg14Str, seg15Str, seg16Str, seg17Str, seg18Str, seg19Str, seg20Str
-                    };
-
-                    if (!string.IsNullOrWhiteSpace(segmentValues[0]) && segmentValues[0].Contains(";"))
-                    {
-                        var combinedSegments = SplitCombinedSegments(segmentValues[0]);
-                        for (int i = 0; i < segmentValues.Length && i < combinedSegments.Length; i++)
-                        {
-                            segmentValues[i] = combinedSegments[i];
-                        }
-                    }
-
-                    // Summarize non-empty segments only, to avoid dumping all 20 slots on every call
-                    string segSummary = string.Join(", ", segmentValues
-                        .Select((v, i) => (v, i))
-                        .Where(t => !string.IsNullOrWhiteSpace(t.v))
-                        .Select(t => $"Seg{t.i + 1}={t.v}"));
-                    LogUtility.LogDebug($"GLSense_GetBalance segments: {(string.IsNullOrEmpty(segSummary) ? "<none>" : segSummary)}");
-
-                    var parametersList = new List<object>
-                    {
-                        ChangeSign, LedgerName, Activity, Period, BalanceType,
-                        CurrencyCode, TranslatedFlag, ActualFlag, BudorEncName, JESource, JECategory
-                    };
-
-                    parametersList.AddRange(segmentValues);
-                    object[] parameters = parametersList.ToArray();
+                        ChangeSign, LedgerName, Activity, Period, BalanceType, CurrencyCode, TranslatedFlag, ActualFlag,
+                        BudorEncName, JESource, JECategory, Seg1, Seg2, Seg3, Seg4, Seg5, Seg6, Seg7, Seg8, Seg9, Seg10,
+                        Seg11, Seg12, Seg13, Seg14, Seg15, Seg16, Seg17, Seg18, Seg19, Seg20
+                    }, out object[] parameters);
+                    // One debug line per call: a refresh recalculates thousands of these (AIPowered CLAUDE.md 113).
+                    string Describe(string route, object res) =>
+                        $"GLSense_GetBalance [{route}] cell={XLLR1C1} ledger='{LedgerName}' activity='{Activity}' period='{Period}' balanceType='{BalanceType}' currency='{CurrencyCode}' segmentsSet={parameters.Skip(11).Count(s => !string.IsNullOrWhiteSpace(s as string))} -> {res}";
 
                     // 2. Validate AND set defaults in-place
                     object? validationResult = ValidateInputs(parameters);
@@ -2261,7 +2242,7 @@ namespace GLSense
                             try
                             {
                                 object finalResult = ToExcelResult(await ExecuteSingleRefreshAsync(formulaCompressed, balanceParameters));
-                                LogUtility.LogDebug($"GLSense_GetBalance result: {finalResult}");
+                                LogUtility.LogDebug(Describe("single refresh", finalResult));
                                 asyncCallObject.ReturnResult(finalResult);
                             }
                             catch (Exception ex)
@@ -2276,7 +2257,7 @@ namespace GLSense
                     object result = ToExcelResult(AppState.Instance.StartBatchCalc
                         ? HandleBatchCalculation(formulaCompressed)
                         : HandleCachedResult(formulaCompressed));
-                    LogUtility.LogDebug($"GLSense_GetBalance result: {result}");
+                    LogUtility.LogDebug(Describe(AppState.Instance.StartBatchCalc ? "batch" : "cache", result));
                     asyncCallObject.ReturnResult(result);
                 }
 

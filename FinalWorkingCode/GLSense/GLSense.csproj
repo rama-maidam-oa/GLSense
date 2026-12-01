@@ -132,6 +132,8 @@
     <Compile Include="Drilldowns\BalanceNormalizer.cs" />
     <Compile Include="Drilldowns\BalanceRefresh.cs" />
     <Compile Include="Drilldowns\BulkRefreshProcess.cs" />
+    <Compile Include="Drilldowns\BulkRefreshProcess.Json.cs" />
+    <Compile Include="Drilldowns\SnapshotOpenXml.cs" />
     <Compile Include="Drilldowns\DataTableBuilder.cs" />
     <Compile Include="Drilldowns\DDDatatoWorksheet.cs" />
     <Compile Include="Drilldowns\DD_BL.cs" />
@@ -219,6 +221,7 @@
     <Compile Include="Utilities\MahAppsBootstrapper.cs" />
     <Compile Include="Utilities\MouseWheelFocusHelper.cs" />
     <Compile Include="Utilities\PeriodsDiscoverer.cs" />
+    <Compile Include="Utilities\ProgressWindowHost.cs" />
     <Compile Include="Utilities\RichToolTipData.cs" />
     <Compile Include="Utilities\SegmentDiscoverer.cs" />
     <Compile Include="Utilities\ShutdownLogger.cs" />

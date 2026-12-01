@@ -502,6 +502,16 @@ namespace GLSense
                     ShutdownLogger.LogError("Error in SuggestAppendComboBox.ShutdownMouseHook", ex);
                 }
 
+                // Refresh progress windows' own UI thread (stops by itself 10 s after use; this ends it at once).
+                try
+                {
+                    GLSense.Utilities.ProgressWindowHost.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    ShutdownLogger.LogError("Error in ProgressWindowHost.Shutdown", ex);
+                }
+
                 // Save to database and cleanup (with error handling only)
                 try
                 {
