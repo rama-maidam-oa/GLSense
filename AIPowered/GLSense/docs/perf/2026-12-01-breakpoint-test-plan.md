@@ -1,0 +1,232 @@
+# GLSense breakpoint / performance test plan (VM automation)
+
+Status: draft for review, nothing built yet.
+Date: 01-Dec-2026. Branch target: 11.1.3 (AIPowered).
+
+## 1. Goal
+
+Find out how large a GLSense workbook can get before an operation becomes too slow, hangs or crashes.
+Record the size at which each operation crosses its threshold (the "breakpoint").
+Every run must leave detailed logs with per-phase timings so a slow step can be found without rerunning it.
+
+Operations in scope:
+
+| Group | Ribbon / action (`AddinEntry.OnRibbonAction`) |
+|---|---|
+| Formula entry and recalc | Typing/pasting `GLSense_GetBalance` etc. (UDF path returns `Click Refresh...` until refreshed) |
+| Refresh | `RibRefreshAll` (sheet), `RibRefreshBook`, `RibRefreshRange`, single-refresh toggle |
+| Snapshot | `RunSnapshot` with Worksheet / Workbook, with and without Submit |
+| Reset / tools | `RibClearSheet`, `RibClear`, `RibHighlight`, `RibHideRows` / `RibUnHideRows`, `RibCellHighlight` |
+| Drilldowns | BL, BL_JL, BL_SL, UF, JL, SL (single cell and multi-select), drilldown-to-worksheet, Jobs Monitor background jobs |
+| Workbook lifecycle | Open, Save, Close Excel (exit time already checked by `Close-Excel.ps1`, FAIL > 120 s) |
+
+Out of scope for the first round: XLEdge, the server's own internals (we record what the server returns, the server team owns the rest).
+
+## 2. What the reference workbooks tell us (patterns, not values)
+
+Two files were looked at only to learn how people lay reports out:
+
+- `AABCJ sheet ebs down uday main.xlsx` (8 sheets, ~1,600 formulas)
+- `HugeFormulas.xlsx` (23 sheets, 62,594 formulas per sheet, ~1.44 M in total, saved un-refreshed: every cell holds `Click Refresh...`)
+
+**Do not copy their literal values.** Ledger names (`Vision Operations (USA)`), the 13-period calendar
+(`Jan-00` ... `Dec-00`, `Adj-00`), the segment layout (`"01"`, `"0000"`, `"000"`), account values (`1000`, `1110`, `PTPL`)
+and currency (`USD`) belong to one demo EBS instance. The generator must read all of these from the instance under test
+(section 5.1).
+
+Layout patterns to reproduce:
+
+| # | Pattern | Seen in | Why it matters for load |
+|---|---|---|---|
+| L1 | **Grid report**: accounts down column A, periods across row 2, every cell a `GetBalance` that references its row header and column header, all other args literal. A `GetSegmentDesc` per row. | HugeFormulas (528 rows x 118 period cols per sheet) | Raw volume. The main breakpoint driver. |
+| L2 | **Same grid copied to many sheets** (one per company/entity, sheet names like `T(00)`) | HugeFormulas (23 sheets) | Refresh Book / Snapshot Book scale with sheet count, not just cell count. |
+| L3 | **Parameter matrix**: Activity across columns (`BB`, `EB`, `DR`, `CR`, `NET`), Balance Type down rows (`PTD`, `YTD`, `QTD`, `CTD`, `JED`, `JEDP`, `JEDU`), driven by header cells | AABCJ `with JE`, `AABCJ SINGLE/MULTI` | Mixed request shapes. JED*/CTD are heavier server queries than PTD. |
+| L4 | **Date-range periods** built in the formula: `"2000-01-01"&"~"&"2025-12-31"` or `ref&"~"&"Jan-09"` | AABCJ `Sheet3`, `with JE` rows 44+ | Long ranges = large server aggregations. |
+| L5 | **Multi-ledger** argument: `"Ledger A;Ledger B"` | AABCJ `AABCJ MULTI (3)` | One formula fans out to several ledgers. |
+| L6 | **Account ranges / lists** in a segment arg: `"~118,1000"` | AABCJ `Sheet3` | One formula aggregates many accounts. |
+| L7 | **Dynamic row chain**: each account row is `GetNextSegment(previous row,...)`, period columns from `GetPeriod(anchor, n, ledger)` | AABCJ `Sheet1` | Dependency chain: Excel must resolve rows in order; slow recalc rather than slow refresh. |
+| L8 | **Hidden LOV sheets** (`<ledgerId>_LOV`) + `INDIRECT(...)` defined names for drop-downs | AABCJ | Added by the LOVs feature. Extra recalc load and workbook size. |
+| L9 | **Mixed absolute/relative refs** (`D$7`, `$C8`, `$G$3`) and refs into the same sheet by name (`'with JE'!$G$2`) | both | Formula parsing cost in Refresh, and what the drilldown parser must handle. |
+
+## 3. Workload profiles
+
+Each profile is a generated workbook built from the target instance's metadata (section 5.1).
+
+| Profile | Built from | Content |
+|---|---|---|
+| P1 Grid-PTD | L1 | Accounts x periods, PTD, single ledger. Pure volume baseline. |
+| P2 Grid-multi-sheet | L1 + L2 | P1 copied to N sheets, each sheet a different value of one segment (e.g. company). |
+| P3 Matrix | L3 | Activity x Balance Type matrix per account, includes CTD/JED/JEDP/JEDU. |
+| P4 Ranges | L4 + L6 | Long date ranges and account ranges/lists. Few cells, heavy each. |
+| P5 Multi-ledger | L5 | P1 with a 2- and 3-ledger argument. |
+| P6 Dynamic | L7 + L8 | `GetNextSegment` row chain + `GetPeriod` columns + LOV sheets. |
+| P7 Customer-like | mix | ~70% P1, 15% P3, 10% P4, 5% P5, on 5 sheets. The "realistic" run. |
+
+## 4. Size ramps (the breakpoint search)
+
+Run each operation at increasing size and stop at the first step that fails or crosses its threshold
+(then optionally one step further to confirm).
+
+| Dimension | Steps |
+|---|---|
+| Balance formulas per sheet | 1k, 5k, 10k, 25k, 50k, 62.6k (reference), 100k, 150k |
+| Sheets per workbook (P2) | 1, 5, 10, 23, 40 |
+| Total formulas per workbook | follows from the two above; reference point 1.44 M |
+| Heavy formulas (P4) | 10, 50, 100, 500 |
+| Drilldown result rows | 1k, 10k, 100k, 500k, ~1,048,000 (Excel's row limit) |
+| Drilldown multi-select cells | 1, 10, 50, 100 |
+| Snapshot | same sizes as Refresh, worksheet and workbook |
+
+Each step is run **3 times** (report median and worst). First run of a session is reported separately (cold: JIT, login, caches).
+
+Breakpoint = the first size where any of these happens:
+1. The operation exceeds its time threshold (section 7).
+2. Excel stops responding longer than the hang threshold.
+3. Excel crashes, the add-in unloads, or an exception is logged.
+4. Excel memory exceeds the memory threshold.
+5. Wrong result: values differ from the reference values for that step (section 6.5).
+
+## 5. Harness (VM)
+
+Builds on the existing `ExcelSmoke` setup (`RUNBOOK.md`): `ExcelTest` VM, `Clean - Automation` checkpoint,
+`Run-VMTest.ps1`, `SmokeLib.ps1`, results in `D:\VM-Out\run-*`. New files go under `ExcelSmoke\Perf\`.
+
+### 5.1 Workbook generator - `Perf\New-PerfWorkbook.ps1`
+
+- Logs in via the add-in, then reads **from the instance**: ledgers, calendar periods (including adjustment periods if
+  the calendar has them), segment names/order, valid account and company values, currency. Nothing hardcoded from the
+  reference files.
+- Writes formulas through Excel COM in blocks (`Range.Formula` with a 2-D array, `Calculation = Manual`,
+  `ScreenUpdating = False`). Writing 1 M+ formulas cell by cell would take hours.
+- Parameters: `-Profile P1..P7 -Rows -Cols -Sheets -Ledger -Seed`. Same seed = same workbook, so runs are comparable.
+- Saves to `C:\VM-In\perf\<profile>-<size>.xlsx`, un-refreshed (like HugeFormulas), so every run starts from the same state.
+- Generation is not timed as part of the test. Pre-generate on the laptop and copy in if generating in the VM is too slow.
+
+### 5.2 Runner - `Perf\Run-PerfRamp.ps1`
+
+For each (operation, profile, size, repeat):
+1. Open the workbook, wait for Excel idle.
+2. Start the monitor (5.3), write a `PERF-MARK start` line to the results.
+3. Trigger the operation through the ribbon (UI Automation, `SmokeLib.ps1`), answer any expected dialog.
+4. Wait for completion: wait window closed and no `Click Refresh...` / `#N/A` left in the target range, or the
+   drilldown sheet / job finished. Hard timeout per step (e.g. 2x the threshold, max 60 min).
+5. Stop the monitor, screenshot, `PERF-MARK end`, close without saving, kill Excel if it does not exit in 120 s.
+6. Apply the stop rules (section 4) and move to the next size or the next operation.
+
+### 5.3 Monitor - `Perf\Watch-Excel.ps1`
+
+Every 1 s while a step runs, CSV row: time, Excel working set, private bytes, handles, threads, CPU %, `Responding`
+flag, GDI/User objects. Hang = `Responding` false; record start and length of each hang.
+
+### 5.4 Collector - `Host\Collect-PerfReport.ps1` (laptop)
+
+Merges results CSV, monitor CSVs, PERF log lines and Windows Event Log errors (Application Error, .NET Runtime,
+Windows Error Reporting for EXCEL.EXE) into one `perf-report.csv` and an HTML summary per run.
+
+## 6. Logs and timings
+
+### 6.1 Add-in PERF lines (small code change)
+
+Today only API calls are timed (`PerformanceHelper` is used only in `Helpers\ApiHelper.cs`). Add one log line per
+phase using the existing `PerformanceHelper.MeasureExecutionTime` scope, fixed format so it can be parsed:
+
+```
+PERF op=RefreshSheet run=<guid> phase=Collect  ms=1234 formulas=62594 sheets=1
+PERF op=RefreshSheet run=<guid> phase=Request  ms=...  batches=.. bytes=..
+PERF op=RefreshSheet run=<guid> phase=Server   ms=...  (time between request sent and response received)
+PERF op=RefreshSheet run=<guid> phase=Parse    ms=...  rows=..
+PERF op=RefreshSheet run=<guid> phase=Write    ms=...  cells=..
+PERF op=RefreshSheet run=<guid> phase=Recalc   ms=...
+PERF op=RefreshSheet run=<guid> phase=Total    ms=...  result=OK|Cancelled|Error
+```
+
+Places: `BalanceRefresh` / `BulkRefreshProcess` (refresh + snapshot), `DD_BL/DD_JL/DD_SL/DD_EP`,
+`DDDatatoWorksheet` (rows written, write time), `RangeRefresher`, `BalanceHighlighter`, `RowVisibilityProcessor`,
+Reset in `AddinEntry.ResetBalances`.
+Rules: per phase, never per formula (1 M lines would itself be the bottleneck). Always written, not only in Debug mode
+(Debug toggle silently drops `LogDebug`, see CLAUDE.md section 3). No payload or customer data in PERF lines.
+
+### 6.2 Other evidence per run
+
+- Normal GLSense log (`%LOCALAPPDATA%\ORBIT\Excel_Logs\GLSense_Logs\`), with Debug logs on for one repeat only
+  (Debug logging slows things down and would skew timings).
+- Monitor CSV (5.3), screenshots at start/end/failure, Event Log export.
+- Optional: ProcDump on EXCEL.EXE for a hang > 60 s or a crash (Sysinternals, free) so a crash can be analysed later.
+- Server side: request IDs/time from the server team for the same window, if they can provide them.
+
+### 6.3 Results CSV (one row per step)
+
+`run, timestampStart, operation, profile, sheets, formulas, heavyFormulas, ddRows, repeat, cold, totalMs,
+collectMs, requestMs, serverMs, parseMs, writeMs, recalcMs, peakWorkingSetMB, peakPrivateMB, maxHangSec,
+hangCount, errors, result, thresholdBreached`
+
+### 6.4 Report
+
+Per operation: chart of time vs size and memory vs size, threshold line, the breakpoint size marked, and the phase
+that grew fastest (that is where a fix should go).
+
+### 6.5 Correctness check
+
+For each profile, refresh the smallest size once and save the values as the reference. Larger sizes reuse the same
+first rows/columns, so those cells must match the reference after refresh. Count cells still showing
+`Click Refresh...`, `#N/A`, `#VALUE!` or error text after the operation finished.
+
+## 7. Thresholds (proposed, to confirm with the business)
+
+First run gives a baseline. Until real numbers are agreed, use these:
+
+| Measure | Proposed limit |
+|---|---|
+| Refresh Sheet | 10k formulas < 60 s; 62.6k < 5 min |
+| Refresh Book | 250k formulas < 15 min |
+| Snapshot | Refresh time + 25% |
+| Drilldown to worksheet | 100k rows < 2 min |
+| Single-cell drilldown (BL/JL/SL) | < 30 s to show results |
+| Excel "Not Responding" | no single hang > 30 s (the wait window should keep Excel responsive) |
+| Excel memory | 32-bit: < 1.5 GB private bytes; 64-bit: < 70% of VM RAM |
+| Close Excel | < 120 s (existing check) |
+| Errors | zero logged exceptions, zero wrong values |
+
+Known limits that will shape results: `ApiHelper` HTTP timeout 5 min (10 min on one path), bulk refresh uses an
+infinite timeout, Excel's 1,048,576 row limit for drilldown sheets, 32-bit Excel's ~2 GB address space.
+
+## 8. VM requirements
+
+- Match a typical user machine: CPU cores, RAM (state it in every report), Windows and Office build,
+  **Office bitness (32 vs 64-bit changes the memory breakpoint a lot - test both if customers use both)**.
+- Enough disk for 1.4 M-formula workbooks (~15 MB each zipped, much larger in memory) and drilldown output.
+- Network path to the test server similar to a customer's (note latency in the report).
+- New checkpoint `Clean - Perf` = `Clean - Automation` + perf scripts + pre-generated workbooks, so each run starts clean.
+- VM not used for anything else during a run; laptop not running heavy builds.
+
+## 9. Needed from the company before starting
+
+1. Test instance + cube with realistic volume: many accounts, multi-year calendar, large journal/subledger data.
+   A tiny demo cube will hide the breakpoints.
+2. Test account(s) for that instance, stored like the existing ones (`GLSENSE_TEST_USER[_n]`). Never logged.
+3. OK from the server team to load the server, and a time window (off-hours or a dedicated instance).
+4. Agreed thresholds (section 7) or agreement to set them from the baseline.
+5. Customer-like report examples if available (anonymised), to tune P7.
+6. Which Office bitness / versions to cover, and target user machine spec.
+7. Who receives the reports and in what form (HTML page, Jira, Confluence).
+
+## 10. Phases
+
+| Phase | Work | Done when |
+|---|---|---|
+| 0 | Answers to section 9, VM sized, `Clean - Perf` checkpoint | Checklist complete |
+| 1 | PERF log lines in the add-in (6.1), Debug build | Lines appear for every op in a manual run |
+| 2 | Generator (5.1) for P1, metadata from the instance | 1k and 62.6k P1 workbooks open and refresh correctly |
+| 3 | Runner + monitor + collector for Refresh Sheet only, P1 ramp | One full ramp with report and breakpoint |
+| 4 | Add Refresh Book, Range, Snapshot, Reset, Highlight, Hide rows; P2-P6 | All profiles ramped |
+| 5 | Drilldowns (single, multi-select, to worksheet, background jobs) | Drilldown ramp report |
+| 6 | P7 customer-like run on a Release MSI build | Final report with all breakpoints and thresholds |
+
+Repeatable afterwards: rerun phase 6 before each release to catch performance regressions.
+
+## 11. Risks
+
+- Load on a shared server slows other users and can make results noisy. Use a dedicated instance or a fixed window.
+- VM timings differ from real machines. Report the VM spec with every result, compare runs only on the same VM.
+- A crash mid-run can leave Excel or the add-in in a bad state: every step restarts Excel, every run starts from the checkpoint.
+- Generated workbooks may not match how a given customer builds reports. P7 should be tuned with real (anonymised) examples.
