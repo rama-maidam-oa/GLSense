@@ -145,11 +145,11 @@ namespace GLSense.Addin.Core.Drilldowns
                 // Sheet/Book Refresh and Snapshot: JSON (one request per worksheet) replaces the old file steps 1-4.
                 using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: JSON steps 1-4"))
                     ex = await Step_JsonBalances(_token);
-                if (ex != null) return HandleStepFailure(ex);
+                if (ex != null) { DeleteFailedSnapshotCopy(); return HandleStepFailure(ex); }
 
                 using (PerformanceHelper.MeasureExecutionTime("RefreshPerf: step 5 write balances back (recalculate)"))
                     ex = await Step_FinalRefresh(_token);
-                if (ex != null) return HandleStepFailure(ex);
+                if (ex != null) { DeleteFailedSnapshotCopy(); return HandleStepFailure(ex); }
 
                 if (!_isSnapshot && _state.DebugLogs) // re-reads every value: only when debug logs are on
                 {
@@ -163,7 +163,27 @@ namespace GLSense.Addin.Core.Drilldowns
             catch (Exception ex)
             {
                 LogError(ex);
+                DeleteFailedSnapshotCopy();
                 return ex;
+            }
+        }
+
+        // The snapshot copy is saved first and turned into values last: if a step in between fails (e.g. the server
+        // rejects one sheet's balances) the copy still has live GLSense formulas under the user's snapshot name. Remove it.
+        private void DeleteFailedSnapshotCopy()
+        {
+            if (!_isSnapshot || string.IsNullOrEmpty(_snapShotFilepath)) return;
+            try
+            {
+                if (File.Exists(_snapShotFilepath))
+                {
+                    File.Delete(_snapShotFilepath);
+                    LogWarn($"Snapshot failed - removed the unfinished copy '{_snapShotFilepath}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogWarn($"Snapshot failed - could not remove the unfinished copy '{_snapShotFilepath}': {ex.Message}");
             }
         }
 
