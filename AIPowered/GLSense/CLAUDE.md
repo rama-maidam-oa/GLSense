@@ -9363,3 +9363,17 @@ one ran started another that overwrote them.
   assignment in `OnlineReleaseClassifier` removed. The manifest still carries `notes`.
 - **Same in XLEdge 11.1.3** (AIPoweredXLEdge.md, OISR-23048), which also now shows this window's online-check messages.
 - **Verified:** Debug build (devenv, signed) loaded in Excel by the developer on 27-Nov-2026 for XLEdge; GLSense built.
+
+## 149. "No cubes assigned" message now carries troubleshooting steps (OISR-23041, 30-Nov-2026)
+- **Problem:** a user with no cube access saw only `No cubes assigned to user "X"` and raised an SR each time. The
+  server (orbitbootapp PR #1157) now answers `/finance-cubes` with `status: success`, an empty `records` list and the
+  troubleshooting text in `msg`, but `GLLogin.GetDataFromApi` only read `msg` when `status` was `failed`.
+- **Fix:** `GLLogin.xaml.cs` - new `GetNoCubesMessage(response)`: for a success response with an empty `records`
+  array it returns the server's `msg`, or the built-in `NoCubesGuidanceMessage` (same wording) when `msg` is blank
+  (servers without the PR). `GetDataFromApi` uses it when `IsValidCubeResponse` fails; any other failure (HTML,
+  unauthorized, bad status) keeps the old text. Shown through the existing `ShowErrorAndCloseAsync` overlay.
+- **Scope:** AIPowered 11.1.3 only (developer's call). FinalWorkingCode and the VB add-in (the ticket screenshot is
+  VB's `MsgDisplay`, `AddinModule.vb`) are not changed.
+- **Same-issue sweep:** every `finance-cubes` caller in AIPowered - only `AddinEntry.LoginFromXLEdge` besides GLLogin;
+  it logs and shows nothing to the user (like VB's `LoginFromEdge`), so left as is.
+- **Verified:** `GLSense.Addin.Core` builds (`/p:SignAssembly=false`, the known pfx import issue). Not yet run in Excel.
