@@ -40,3 +40,5 @@
 # Built installer output (.msi) is a build artifact, not source - the .vdproj it's
 # built from stays tracked.
 **/GLSenseSetup/**/*.msi
+**/OrbitGLSenseSetups/Debug/
+**/OrbitGLSenseSetups/Release/
