@@ -6,7 +6,9 @@ Date: 01-Dec-2026. Branch target: 11.1.3 (AIPowered).
 ## 1. Goal
 
 Find out how large a GLSense workbook can get before an operation becomes too slow, hangs or crashes.
-Record the size at which each operation crosses its threshold (the "breakpoint").
+Record two levels per operation: the **soft limit** (first size that crosses a threshold) and the **break point**
+(first size where GLSense actually fails: hang, crash, timeout, out of memory or wrong values). The break point is
+the company's main question (section 4.1).
 Every run must leave detailed logs with per-phase timings so a slow step can be found without rerunning it.
 
 Operations in scope:
@@ -64,8 +66,7 @@ Each profile is a generated workbook built from the target instance's metadata (
 
 ## 4. Size ramps (the breakpoint search)
 
-Run each operation at increasing size and stop at the first step that fails or crosses its threshold
-(then optionally one step further to confirm).
+Run each operation at increasing size. Record the soft limit, then keep going until it breaks (4.1).
 
 | Dimension | Steps |
 |---|---|
@@ -79,12 +80,63 @@ Run each operation at increasing size and stop at the first step that fails or c
 
 Each step is run **3 times** (report median and worst). First run of a session is reported separately (cold: JIT, login, caches).
 
-Breakpoint = the first size where any of these happens:
+Soft limit = the first size where 1, 2 or 4 happens. Break point = the first size where 3 or 5 happens, or a hang
+that never recovers (4.1). Signals:
 1. The operation exceeds its time threshold (section 7).
 2. Excel stops responding longer than the hang threshold.
 3. Excel crashes, the add-in unloads, or an exception is logged.
 4. Excel memory exceeds the memory threshold.
 5. Wrong result: values differ from the reference values for that step (section 6.5).
+
+### 4.1 Finding the break point (where GLSense stops working)
+
+The company's main question is **at what level GLSense breaks**, not only when it gets slow. So the ramp keeps going
+past the soft limit until a hard failure, using larger steps:
+
+| Dimension | Extra steps after the table above |
+|---|---|
+| Balance formulas per sheet | 250k, 500k, 1M (until failure) |
+| Sheets per workbook | 60, 100 |
+| Total formulas per workbook | 2M, 3M, 5M |
+| Heavy formulas (P4) | 1,000, 5,000 |
+| Drilldown multi-select cells | 250, 500, 1,000 |
+
+Once a step fails, **bisect** between the last passing size and the failing size until the gap is under 10%
+(e.g. pass 250k, fail 500k: try 375k, then 312k or 437k...). The bisected size, run 3 times, is the reported break point.
+If a size fails only some of the 3 times, report it as "unstable" and the last size that passed 3/3 as the safe limit.
+
+Every step has a **watchdog**: 4x the time threshold, minimum 30 min. Past that the step is killed and counted as a
+hang break (needed because some paths wait forever - see the timeouts in section 7).
+
+Each break is classified, so the report says *how* it broke, not only where:
+
+| Class | Signal |
+|---|---|
+| `timeout` | Server call hit the HTTP timeout (5 min / 10 min), error toast or log line |
+| `hang` | Watchdog fired, or Excel "Not Responding" never recovered |
+| `crash` | Excel process exited, WER report, or the add-in was disabled / not loaded on the next start |
+| `memory` | Out-of-memory exception, or private bytes hit the 32-bit ceiling (~2 GB) before the crash |
+| `excel-limit` | Excel's own limit hit (1,048,576 rows, 16,384 columns, formula length) |
+| `wrong` | Finished but values missing or different from the reference (section 6.5) |
+| `server` | Server returned an error or refused the request (recorded, owned by the server team) |
+
+Expected first breaks (hypotheses the runs must confirm or reject):
+- Refresh Sheet/Book: 32-bit memory or the 5-min request timeout, whichever comes first; bulk refresh has no
+  timeout, so it is expected to hang rather than fail.
+- Drilldown to worksheet: Excel's row limit, or memory while building the output before that.
+- Snapshot Workbook: memory, since it holds values for every sheet.
+- Multi-select drilldown: server request size or timeout.
+
+Other ways to break it, run once the size breaks are known (one step each, at 50% of the found break point):
+- **Repetition / leak**: the same Refresh 50 times in one Excel session; break = memory keeps growing or time
+  rises more than 50% from run 1 to run 50.
+- **Back-to-back operations**: Refresh Book while a background drilldown job is running; Snapshot right after Refresh.
+- **Bad network**: added latency (100 / 300 ms) and the server stopped mid-refresh; break = hang, crash or
+  wrong values instead of a clean error message.
+- **Cancel**: cancel from the wait window at 10%, 50%, 90%; break = Excel left in a bad state (calculation manual,
+  events off, screen not updating) or the next operation fails.
+
+After any crash or hang the VM is reverted to the checkpoint before the next step, so one break cannot cause the next.
 
 ## 5. Harness (VM)
 
@@ -158,12 +210,15 @@ Rules: per phase, never per formula (1 M lines would itself be the bottleneck). 
 
 `run, timestampStart, operation, profile, sheets, formulas, heavyFormulas, ddRows, repeat, cold, totalMs,
 collectMs, requestMs, serverMs, parseMs, writeMs, recalcMs, peakWorkingSetMB, peakPrivateMB, maxHangSec,
-hangCount, errors, result, thresholdBreached`
+hangCount, errors, result, thresholdBreached, breakClass`
 
 ### 6.4 Report
 
 Per operation: chart of time vs size and memory vs size, threshold line, the breakpoint size marked, and the phase
 that grew fastest (that is where a fix should go).
+
+Summary table for the company: one row per operation and profile with soft limit, break point, break class (4.1),
+the phase that grew fastest and the first error log line.
 
 ### 6.5 Correctness check
 
