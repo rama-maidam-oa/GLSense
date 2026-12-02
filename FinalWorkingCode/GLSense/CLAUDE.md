@@ -1498,6 +1498,11 @@ Second pass of the AIPowered 11.1.3 port (part 1 above). Each item was checked a
   ("Waiting for the server: balance journal drilldown...", "Response received...") in the log; Excel quit in 4-12 s;
   no ERROR lines. Not checked: E7 and a successful Sheet/Book Refresh - QA02's sheet-balances upload rejects the test's
   2-cell workbook ("$B$3=> contains invalid balance parameters"), the same on eb734f6, so a server/data matter.
+  **E7 VM-tested 02-Dec-2026** (Debug build of 43fb5b3, QA02, ExcelSmoke Threading-LedgerRefresh): a 2nd workbook's
+  Mar-24 formula got 0 from its own Book Refresh; a Book Refresh of the test workbook (no Mar-24 formula, manual calc,
+  cell dirty) answered it "Click Refresh..."; after a full recalc it showed 0 again - the cached balance survived. Same
+  run: Sheet/Book Refresh (JSON route), busy guard, ledger switch and Insert LOVs twice passed; no ERROR lines. The
+  logged-out double-click check (E1) was not reached - the VM's synthetic click did not land on the grid.
 
 ## `Drilldowns\DD_FJE.cs` + DDDatatoWorksheet / AddinModule / RibbonStateHelper (Full Journal Entry drilldown, OISR-22823 port)
 
@@ -1524,6 +1529,10 @@ the same Full Journal Entry drilldown:
   Full Journal Entry" route opened `Sheet3_BL_JL_J13_JE_AA10` (A1 "Full Journal Entry", A3 "1~~4444338", 4 lines of
   header 4444338, tab RGB 255,230,128). The test reached DrilldownFje through the hyperlink route: the VM's synthetic
   double-click did not reach Excel's grid (selection did not move), so the double-click route itself is a manual check.
+  **Subledger from the JE sheet VM-tested 02-Dec-2026** (Debug build of 43fb5b3, QA02, ExcelSmoke OISR-23022-Drill with
+  SMOKE_SL_FROM_JE=1): on `Sheet3_BL_JL_J13_JE_AA10`, A6 selected, Drilldowns > Subledgers wrote
+  `Sheet3_BL_JL_J13_JE_AA10_SL_A` (A1 "SubLedgers Drilldown", 18 rows) in 13 s; no ERROR lines. Still manual: a real
+  double-click on a VIEW_FULL_JOURNAL_ENTRY cell.
 
 ## AIPowered 11.1.3 parity port, part 3 (balance refresh / snapshot rewrite: 506a5e0, OISR-22975 gzip)
 
