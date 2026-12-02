@@ -9372,8 +9372,8 @@ one ran started another that overwrote them.
   array it returns the server's `msg`, or the built-in `NoCubesGuidanceMessage` (same wording) when `msg` is blank
   (servers without the PR). `GetDataFromApi` uses it when `IsValidCubeResponse` fails; any other failure (HTML,
   unauthorized, bad status) keeps the old text. Shown through the existing `ShowErrorAndCloseAsync` overlay.
-- **Scope:** AIPowered 11.1.3 only (developer's call). FinalWorkingCode and the VB add-in (the ticket screenshot is
-  VB's `MsgDisplay`, `AddinModule.vb`) are not changed.
+- **Scope:** AIPowered 11.1.3; ported to FinalWorkingCode 11.1.3 on 01-Dec-2026 (3fa2ad4). The VB add-in (the ticket
+  screenshot is VB's `MsgDisplay`, `AddinModule.vb`) is not changed.
 - **Same-issue sweep:** every `finance-cubes` caller in AIPowered - only `AddinEntry.LoginFromXLEdge` besides GLLogin;
   it logs and shows nothing to the user (like VB's `LoginFromEdge`), so left as is.
 - **Verified:** `GLSense.Addin.Core` builds (`/p:SignAssembly=false`, the known pfx import issue). Not yet run in Excel.
