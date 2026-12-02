@@ -113,6 +113,8 @@ namespace GLSense.Helpers
                     : $"⏱️ Performance measurement completed: {_operationName} - {timeString} | URL: {_url}";
 
                 LogUtility.LogDebug(message);
+                // Always-on line for the performance test harness (Debug lines are dropped when Debug mode is off).
+                LogUtility.LogInfo($"PERF {_operationName} ms={(long)elapsed.TotalMilliseconds}");
 
                 if (elapsed.TotalSeconds > 45)
                 {
