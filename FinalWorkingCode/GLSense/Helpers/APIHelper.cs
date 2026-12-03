@@ -164,6 +164,8 @@ namespace GLSense.Helpers
                 _url = url;
                 _heartbeat = new Timer(_ => LogUtility.LogWarn(
                     $"Still waiting for the server: {_what} - {_stage} after {_sw.Elapsed.TotalSeconds:0} s ({_url})."), null, HeartbeatMs, HeartbeatMs);
+                // OISR-23022: a drilldown showed "Creating balance dto..." for 13 minutes while ledger-setup-data was pending.
+                GLSense.Views.GLWaitWindow.ReportStep($"Waiting for the server: {_what}...");
             }
 
             internal double ElapsedSeconds => _sw.Elapsed.TotalSeconds;
@@ -172,12 +174,14 @@ namespace GLSense.Helpers
             {
                 _firstAnswerSeconds = _sw.Elapsed.TotalSeconds;
                 _stage = $"the server answered HTTP {(int)status} after {_firstAnswerSeconds:0.0} s, still receiving its response";
+                GLSense.Views.GLWaitWindow.ReportStep($"Receiving the server's response: {_what}...");
             }
 
             /// <summary>The timing line: INFO when the request took longer than 10 s, else DEBUG.</summary>
             internal void Completed(HttpStatusCode status, long length)
             {
                 _heartbeat.Dispose();
+                GLSense.Views.GLWaitWindow.ReportStep($"Response received from the server: {_what}.");
                 string line = $"Server timing: {_what} - HTTP {(int)status}, server's first answer after {_firstAnswerSeconds:0.0} s, " +
                               $"response complete after {_sw.Elapsed.TotalSeconds:0.0} s, {length:N0} chars ({_url}).";
                 if (_sw.Elapsed.TotalSeconds > SlowSeconds) LogUtility.LogInfo(line);

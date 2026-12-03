@@ -799,7 +799,9 @@ namespace GLSense.Utilities
                 IntPtr ownerHwnd = new WindowInteropHelper(this).Owner;
                 Rect ownerRectPx = default;
                 bool haveOwnerRect = false;
-                if (ownerHwnd != IntPtr.Zero)
+                // OISR-22877: a minimized Excel window reports about (-32000,-32000), which the
+                // work-area clamp turns into the top-left corner - center on the screen instead.
+                if (ownerHwnd != IntPtr.Zero && !IsIconic(ownerHwnd))
                 {
                     // OISR-23017: physical pixels regardless of the thread's current DPI context
                     using (DpiAwarenessHelper.SetPerMonitorAware())
@@ -807,7 +809,8 @@ namespace GLSense.Utilities
                         haveOwnerRect = GetWindowRect(ownerHwnd, out ownerRectPx);
                     }
                 }
-                if (haveOwnerRect && ownerRectPx.Width > 0 && ownerRectPx.Height > 0)
+                if (haveOwnerRect && ownerRectPx.Width > 0 && ownerRectPx.Height > 0 &&
+                    ownerRectPx.Left > -30000 && ownerRectPx.Top > -30000)
                 {
                     double scale = GetCurrentScaleFactor();
                     double ownerLeft = ownerRectPx.Left / scale;
@@ -931,6 +934,10 @@ namespace GLSense.Utilities
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetWindowRect(IntPtr hWnd, out Rect lpRect);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsIconic(IntPtr hWnd);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Rect

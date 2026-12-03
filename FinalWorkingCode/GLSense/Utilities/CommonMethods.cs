@@ -278,12 +278,14 @@ namespace GLSense.Utilities
             if (AppState.Instance.ExcelApp == null || !AppState.Instance.IsLoginCompleted)
                 return false;
 
+            // No FinalReleaseComObject on the workbook: it is the same RCW a running refresh caches.
             Excel.Workbook? wb = AppState.Instance.ExcelApp.ActiveWorkbook;
-            if (wb?.Worksheets[sheetName] is not Excel.Worksheet worksheet)
+            Excel.Worksheet? worksheet = null;
+            try { worksheet = wb?.Worksheets[sheetName] as Excel.Worksheet; }
+            catch (System.Runtime.InteropServices.COMException) { }   // no such sheet in the active workbook
+            if (worksheet == null)
             {
-                LogUtility.LogWarn("Worksheet is null. Aborting Get_GLSense_MultiFormulas.");
-                if (wb != null)
-                    SafeFinalReleaseCom(wb);
+                LogUtility.LogWarn($"Worksheet '{sheetName}' not found in the active workbook. Skipping Get_GLSense_MultiFormulas.");
                 return false;
             }
 

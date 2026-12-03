@@ -656,6 +656,33 @@ namespace GLSense
 
         private static void AddinModule_OnRibbonLoaded(object sender, IRibbonUI Ribbon)
         {
+            // L3: an exception escaping this handler goes back to Office, which can then disable
+            // the add-in (LoadBehavior) so the GLSense tab is gone on the next start too.
+            try
+            {
+                LoadOnRibbonLoaded(Ribbon);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    LogUtility.LogException(ex, "AddinModule_OnRibbonLoaded: loading GLSense failed");
+                    System.Windows.Forms.MessageBox.Show(
+                        "GLSense could not start in this Excel session: " + ex.Message + Environment.NewLine +
+                        "Restart Excel. If this keeps happening, contact Orbit support with the GLSense log.",
+                        "GLSense",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+                catch
+                {
+                    // Nothing more can be done here; never let this reach Office.
+                }
+            }
+        }
+
+        private static void LoadOnRibbonLoaded(IRibbonUI Ribbon)
+        {
             AppState.Instance.ExcelApp = (Excel.Application)AddinModule.CurrentInstance.HostApplication;
             // Environment snapshot (GLSense/Excel/OS/DPI/culture/machine info) now lives in
             // LogHelper.BuildLogHeader, written once per log FILE (per day) via NLog's own
@@ -878,7 +905,7 @@ namespace GLSense
             {
                 string external = ExcelExternalRef.BuildExternalAddress(cellRange);
                 var runProcess = new DrilldownXlPrecedents(AppState.Instance.ExcelApp, external);
-                _ = runProcess.ProcessEPDrilldown();
+                _ = RunExclusive("ProcessEPDrilldown", () => runProcess.ProcessEPDrilldown());
             }
             catch (Exception ex)
             {
@@ -972,21 +999,21 @@ namespace GLSense
                     case "BL":
                         {
                             var runProcess = new DrilldownBl(AppState.Instance.ExcelApp, external, "BL");
-                            _ = runProcess.ProcessBLDrilldown();
+                            _ = RunExclusive("ProcessBLDrilldown", () => runProcess.ProcessBLDrilldown());
                             break;
                         }
 
                     case "JL":
                         {
                             var runProcess = new DrilldownJl(AppState.Instance.ExcelApp, external, "JL");
-                            _ = runProcess.ProcessJLDrilldown();
+                            _ = RunExclusive("ProcessJLDrilldown", () => runProcess.ProcessJLDrilldown());
                             break;
                         }
 
                     case "SL":
                         {
                             var runProcess = new DrilldownSl(AppState.Instance.ExcelApp, external);
-                            _ = runProcess.ProcessSLDrilldown();
+                            _ = RunExclusive("ProcessSLDrilldown", () => runProcess.ProcessSLDrilldown());
                             break;
                         }
 
@@ -1026,11 +1053,11 @@ namespace GLSense
 
                 if (IsCustomDrilldownHyperlink(hyprLink))
                 {
-                    await HandleCustomDrilldownHyperlink(sht, hyprLink, token);
+                    await RunExclusive("HandleCustomDrilldownHyperlink", () => HandleCustomDrilldownHyperlink(sht, hyprLink, token));
                 }
                 else if (hyprLink?.Parent is Excel.Range hyperlinkRange)
                 {
-                    await HandleJournalAttachmentHyperlink(hyperlinkRange, token);
+                    await RunExclusive("HandleJournalAttachmentHyperlink", () => HandleJournalAttachmentHyperlink(hyperlinkRange, token));
                 }
             }
             catch (OperationCanceledException)
@@ -1397,7 +1424,10 @@ namespace GLSense
 
             token.ThrowIfCancellationRequested();
         }
-        private async void RibHighlight_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibHighlight_OnClick(object sender, IRibbonControl control, bool pressed)
+            => _ = RunExclusive("RibHighlight_OnClick", RibHighlightAsync);
+
+        private async Task RibHighlightAsync()
         {
             LogUtility.LogDebug("RibHighlight_OnClick clicked.");
             if (!GuardLoginAndExcel())
@@ -1756,7 +1786,10 @@ namespace GLSense
             }
         }
 
-        private async void RibRefreshRange_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibRefreshRange_OnClick(object sender, IRibbonControl control, bool pressed)
+            => _ = RunExclusive("RibRefreshRange_OnClick", RibRefreshRangeAsync);
+
+        private async Task RibRefreshRangeAsync()
         {
             LogUtility.LogDebug("RibRefreshRange_OnClick clicked.");
             if (!GuardLoginAndExcel())
@@ -2378,45 +2411,19 @@ namespace GLSense
             }
         }
 
-        private async void RibBalanceDD_OnClick(object sender, IRibbonControl control, bool pressed) => await RunBalanceDrilldownAsync("BL");
-        private async void RibBalanceJournalDD_OnClick(object sender, IRibbonControl control, bool pressed) => await RunBalanceDrilldownAsync("BL_JL");
-        private async void RibBalanceSubLedgerDD_OnClick(object sender, IRibbonControl control, bool pressed) => await RunBalanceDrilldownAsync("BL_SL");
-        private async void RibTotaDD_OnClick(object sender, IRibbonControl control, bool pressed) => await RunBalanceDrilldownAsync("UF");
+        private void RibBalanceDD_OnClick(object sender, IRibbonControl control, bool pressed) => _ = RunExclusive("RunBalanceDrilldownAsync", () => RunBalanceDrilldownAsync("BL"));
+        private void RibBalanceJournalDD_OnClick(object sender, IRibbonControl control, bool pressed) => _ = RunExclusive("RunBalanceDrilldownAsync", () => RunBalanceDrilldownAsync("BL_JL"));
+        private void RibBalanceSubLedgerDD_OnClick(object sender, IRibbonControl control, bool pressed) => _ = RunExclusive("RunBalanceDrilldownAsync", () => RunBalanceDrilldownAsync("BL_SL"));
+        private void RibTotaDD_OnClick(object sender, IRibbonControl control, bool pressed) => _ = RunExclusive("RunBalanceDrilldownAsync", () => RunBalanceDrilldownAsync("UF"));
 
-        private async void RibJournalDD_OnClick(object sender, IRibbonControl control, bool pressed)
-        {
-            try
-            {
-                await RunDrilldownAsync("JL");
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(ex);
-            }
-        }
-        private async void RibBalancesDDToSubLedger_OnClick(object sender, IRibbonControl control, bool pressed)
-        {
-            try
-            {
-                await RunDrilldownAsync("BLDD_SL");
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(ex);
-            }
-        }
+        // RunExclusive catches and logs any exception, as the old try/catch here did.
+        private void RibJournalDD_OnClick(object sender, IRibbonControl control, bool pressed)
+            => _ = RunExclusive("RunDrilldownAsync", () => RunDrilldownAsync("JL"));
+        private void RibBalancesDDToSubLedger_OnClick(object sender, IRibbonControl control, bool pressed)
+            => _ = RunExclusive("RunDrilldownAsync", () => RunDrilldownAsync("BLDD_SL"));
 
-        private async void RibBalancesDDToUnified_OnClick(object sender, IRibbonControl control, bool pressed)
-        {
-            try
-            {
-                await RunDrilldownAsync("BLDD_UF");
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(ex);
-            }
-        }
+        private void RibBalancesDDToUnified_OnClick(object sender, IRibbonControl control, bool pressed)
+            => _ = RunExclusive("RunDrilldownAsync", () => RunDrilldownAsync("BLDD_UF"));
         private async Task RunDrilldownAsync(string ddType)
         {
             try
@@ -2433,37 +2440,33 @@ namespace GLSense
                 LogUtility.LogException(ex);
             }
         }
-        private async void RibSubledgerDD_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibSubledgerDD_OnClick(object sender, IRibbonControl control, bool pressed)
         {
-            try
+            LogUtility.LogDebug("RibSubledgerDD_OnClick clicked.");
+            _ = RunExclusive("RibSubledgerDD_OnClick", async () =>
             {
-                LogUtility.LogDebug("RibSubledgerDD_OnClick clicked.");
                 Excel.Range rng = (Excel.Range)AppState.Instance.ExcelApp.Selection;
                 string external = ExcelExternalRef.BuildExternalAddress(rng);
                 var runProcess = new DrilldownSl(AppState.Instance.ExcelApp, external);
                 await runProcess.ProcessSLDrilldown();
-            }
-            catch (Exception ex)
-            {
-                LogUtility.LogException(ex);
-            }
+            });
         }
 
-        private async void RibCellHighlight_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibCellHighlight_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibCellHighlight_OnClick clicked.");
-            await DrillCellHighlighter.RibCellHighlight_OnClick();
+            _ = RunExclusive("RibCellHighlight_OnClick", () => DrillCellHighlighter.RibCellHighlight_OnClick());
         }
 
         private void RibRefreshAll_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibRefreshAll_OnClick clicked.");
-            _ = BalanceRefresh.RefreshingBalancesAsync("Refresh", "Sheet");
+            _ = RunExclusive("RefreshingBalancesAsync", () => BalanceRefresh.RefreshingBalancesAsync("Refresh", "Sheet"));
         }
         private void RibRefreshBook_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibRefreshBook_OnClick clicked.");
-            _ = BalanceRefresh.RefreshingBalancesAsync("Refresh", "Book");
+            _ = RunExclusive("RefreshingBalancesAsync", () => BalanceRefresh.RefreshingBalancesAsync("Refresh", "Book"));
         }
         private void RibSnapSubmit_OnClick(object sender, IRibbonControl control, bool pressed)
         {
@@ -2481,11 +2484,11 @@ namespace GLSense
 
             if (AppState.Instance.SnapshotJob)
             {
-                _ = BalanceRefresh.SubmitSnapAsync(mode);
+                _ = RunExclusive("SubmitSnapAsync", () => BalanceRefresh.SubmitSnapAsync(mode));
             }
             else
             {
-                _ = BalanceRefresh.RefreshingBalancesAsync("Snapshot", mode);
+                _ = RunExclusive("RefreshingBalancesAsync", () => BalanceRefresh.RefreshingBalancesAsync("Snapshot", mode));
             }
         }
         private static async Task ResetBalances(string ResetType)
@@ -2604,9 +2607,9 @@ namespace GLSense
             }
         }
 
-        private void RibClearSheet_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibClearSheet_OnClick clicked."); _ = ResetBalances("Sheet"); }
-        private void RibClear_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibClear_OnClick clicked."); _ = ResetBalances("Book"); }
-        private void RibSegProperty_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibSegProperty_OnClick clicked."); _ = SegmentDiscoverer.SegmentAction("Property"); }
+        private void RibClearSheet_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibClearSheet_OnClick clicked."); _ = RunExclusive("ResetBalances", () => ResetBalances("Sheet")); }
+        private void RibClear_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibClear_OnClick clicked."); _ = RunExclusive("ResetBalances", () => ResetBalances("Book")); }
+        private void RibSegProperty_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibSegProperty_OnClick clicked."); _ = RunExclusive("SegmentAction", () => SegmentDiscoverer.SegmentAction("Property")); }
         private void RibSegmentExpand_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibSegmentExpand_OnClick clicked.");
@@ -2649,9 +2652,9 @@ namespace GLSense
                 win.ShowDialogWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
             });
         }
-        private void RibExpodeAll_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibExpodeAll_OnClick clicked."); _ = SegmentDiscoverer.SegmentAction("ExplodeAll"); }
-        private void RibbonExplode1Level_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibbonExplode1Level_OnClick clicked."); _ = SegmentDiscoverer.SegmentAction("Explode1Level"); }
-        private void RibDiscoverPeriod_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibDiscoverPeriod_OnClick clicked."); _ = PeriodsDiscoverer.FillPeriods(); }
+        private void RibExpodeAll_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibExpodeAll_OnClick clicked."); _ = RunExclusive("SegmentAction", () => SegmentDiscoverer.SegmentAction("ExplodeAll")); }
+        private void RibbonExplode1Level_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibbonExplode1Level_OnClick clicked."); _ = RunExclusive("SegmentAction", () => SegmentDiscoverer.SegmentAction("Explode1Level")); }
+        private void RibDiscoverPeriod_OnClick(object sender, IRibbonControl control, bool pressed) { LogUtility.LogDebug("RibDiscoverPeriod_OnClick clicked."); _ = RunExclusive("FillPeriods", () => PeriodsDiscoverer.FillPeriods()); }
 
         private void RigSegDiscover_OnClick(object sender, IRibbonControl control, bool pressed)
         {
@@ -2824,6 +2827,25 @@ namespace GLSense
             });
         }
 
+        // C1 busy guard: 1 while a long operation (refresh, reset, snapshot, drilldown, discover, highlight,
+        // hide rows) runs. They are fire-and-forget and share static window/token/sheet fields, so a second
+        // click while one is running must not start another.
+        private static int _operationRunning;
+
+        internal static async Task RunExclusive(string name, Func<Task> operation)
+        {
+            if (Interlocked.CompareExchange(ref _operationRunning, 1, 0) != 0)
+            {
+                LogUtility.LogWarn($"RunExclusive: '{name}' ignored - another GLSense operation is still running.");
+                CommonFunctions.GLSenseMessage("Another GLSense operation is still running. Please wait for it to finish, or cancel it, and try again.", MessageBoxIcon.Information);
+                return;
+            }
+            try { await operation(); }
+            catch (OperationCanceledException) { LogUtility.LogWarn($"RunExclusive: '{name}' was cancelled."); }
+            catch (Exception ex) { LogUtility.LogException(ex, $"RunExclusive: {name}"); }
+            finally { Volatile.Write(ref _operationRunning, 0); }
+        }
+
         private static bool ValidatePreconditions()
         {
             if (!AppState.Instance.IsLoginCompleted || AppState.Instance.SelectedCube == null)
@@ -2857,7 +2879,10 @@ namespace GLSense
 
         private async Task PerformLedgerChangeAsync(LedgerRecord ledger, bool sheetClear, CancellationToken token, GLWaitWindow win)
         {
-            await Task.Run(async () =>
+            // C2: Excel COM and the ribbon are used only on Excel's thread (the caller, Ribledger_OnChange, whose
+            // WinForms SynchronizationContext brings the await back here). Calling them from a ThreadPool (MTA)
+            // thread leaves COM proxies that can keep EXCEL.EXE alive after close. Only the server call +
+            // SQLite insert run on a worker.
             {
                 try
                 {
@@ -2871,7 +2896,8 @@ namespace GLSense
                     _ = win.Dispatcher.InvokeAsync(() => win.SetProcessMessage("Loading ledger data..."));
                     token.ThrowIfCancellationRequested();
 
-                    await CommonFunctions.FillResponsibilitiesAsync(ledger.LedgerId, AppState.Instance.SelectedCube.CubeId, token);
+                    long cubeId = AppState.Instance.SelectedCube.CubeId;
+                    await Task.Run(() => CommonFunctions.FillResponsibilitiesAsync(ledger.LedgerId, cubeId, token), token);
 
                     token.ThrowIfCancellationRequested();
                     UpdateRibbonUI(ledger);
@@ -2886,7 +2912,7 @@ namespace GLSense
                     LogUtility.LogDebug($"PerformLedgerChangeAsync: rethrowing exception to caller ({ex.Message}).");
                     throw;
                 }
-            }, token);
+            }
         }
 
         private void UpdateRibbonUI(LedgerRecord ledger)
@@ -3298,18 +3324,16 @@ namespace GLSense
                 return null;
             }
         }
-        private async void RibHideRows_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibHideRows_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibHideRows_OnClick clicked.");
-            var processor = new HideRowProcessor();
-            await processor.ExecuteAsync("Hiding Rows");
+            _ = RunExclusive("RibHideRows_OnClick", () => new HideRowProcessor().ExecuteAsync("Hiding Rows"));
         }
 
-        private async void RibUnHideRows_OnClick(object sender, IRibbonControl control, bool pressed)
+        private void RibUnHideRows_OnClick(object sender, IRibbonControl control, bool pressed)
         {
             LogUtility.LogDebug("RibUnHideRows_OnClick clicked.");
-            var processor = new UnhideRowProcessor();
-            await processor.ExecuteAsync("Unhiding Rows");
+            _ = RunExclusive("RibUnHideRows_OnClick", () => new UnhideRowProcessor().ExecuteAsync("Unhiding Rows"));
         }
 
         public abstract class RowProcessor
