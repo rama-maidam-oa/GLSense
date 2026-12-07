@@ -9437,3 +9437,14 @@ one ran started another that overwrote them.
   without them. New VM `IsJournalParametersExpanded` (TwoWay to the expander), set at the end of `ApplyFormulaParamsAsync` from
   `HasJournalParameters()`; an invalid filter on Ok opens it before the warning. Verified hosted in a window on the built DLL.
 
+## 151. Version History grid: values not under their headers (OISR-22872 QA follow-up, 07-Dec-2026, branch `11.1.3`)
+
+- **QA (03-Dec):** values were not aligned under the column headers and had no space before them.
+- **Cause:** `GLReleaseHistoryBrowser`'s cell style sets `Padding="10,0"`, but the default `DataGridCell` template ignores
+  Padding, so the text started at the cell edge while the header text starts 10px in. `GLReloadSourcePicker` had already
+  fixed this with a 10px margin on its cell text style; Version History never got it.
+- **Fix:** `TrimmedCellTextStyle` gets `Margin="10,0"` (same as the picker), and the STATUS header is centered to match the
+  centered RUNNING pill. Rendered with sample rows from the built GLSense.dll: values line up with their headers.
+- **Same-issue sweep:** only these two windows style `DataGridCell` padding in AIPowered; the picker was already right.
+  XLEdge's Version History window is not in this repo and was not checked.
+- This is in GLSense.dll (not Addin.Core), so it ships with the MSI, not a core-only update.

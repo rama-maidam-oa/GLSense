@@ -79,6 +79,8 @@
 
         <Style x:Key="TrimmedCellTextStyle" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <!-- DataGridCell's default template ignores Padding, so align text with the 10px header padding here (as in GLReloadSourcePicker). -->
+            <Setter Property="Margin" Value="10,0"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
 
@@ -211,6 +213,8 @@
                             <DataGridTemplateColumn.HeaderStyle>
                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                     <Setter Property="ToolTip" Value="Status - identifies the version currently running in this Excel session."/>
+                                    <!-- The RUNNING pill is centered in the cell; center its header to match. -->
+                                    <Setter Property="HorizontalContentAlignment" Value="Center"/>
                                 </Style>
                             </DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellStyle>
