@@ -775,6 +775,60 @@ namespace GLSense.Repositories
             }
         }
 
+        // OISR-23074: attributes for the Journal Line Attributes window, ordered by attribute number. Several flexfield
+        // contexts on one column are shown as one row with their names joined by "/". When the cube lists none,
+        // ATTRIBUTE1..20 by column name with no value lists.
+        public List<JournalLineAttributeModel> GetJournalLineAttributes(long cubeId, long ledgerId)
+        {
+            const string sql = "SELECT segmentName, displayName, value, description FROM JOURNALLINEATTRIBUTES WHERE cubeId = @cubeId AND ledgerId = @ledgerId ORDER BY id;";
+
+            var rows = new List<(string Segment, string Display, string Value, string Description)>();
+            try
+            {
+                rows = ExecuteQueryObservable(sql,
+                        reader => (reader.GetString(0),
+                                   reader.IsDBNull(1) ? null : reader.GetString(1),
+                                   reader.IsDBNull(2) ? null : reader.GetString(2),
+                                   reader.IsDBNull(3) ? null : reader.GetString(3)),
+                        new SQLiteParameter(CubeIdParam, cubeId),
+                        new SQLiteParameter(LedgerIdParam, ledgerId))
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, $"Query: {sql} , Parameters: CubeId={cubeId}, LedgerId={ledgerId}");
+            }
+
+            var result = rows
+                .GroupBy(r => JournalLineAttributeFilter.AttributeNumber(r.Segment))
+                .Where(g => g.Key > 0)
+                .OrderBy(g => g.Key)
+                .Select(g =>
+                {
+                    var names = g.Select(r => r.Display).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().ToList();
+                    return new JournalLineAttributeModel
+                    {
+                        Number = g.Key,
+                        Label = names.Count > 0 ? $"{string.Join("/", names)} (ATTRIBUTE{g.Key})" : $"ATTRIBUTE{g.Key}",
+                        Values = g.Where(r => !string.IsNullOrEmpty(r.Value))
+                                  .GroupBy(r => r.Value).Select(v => v.First())
+                                  .Select(r => new JournalLineAttributeValueModel { Value = r.Value, Description = r.Description })
+                                  .ToList()
+                    };
+                })
+                .ToList();
+
+            if (result.Count == 0)
+            {
+                result = Enumerable.Range(1, JournalLineAttributeFilter.MaxAttribute)
+                    .Select(n => new JournalLineAttributeModel { Number = n, Label = $"ATTRIBUTE{n}" })
+                    .ToList();
+            }
+
+            LogUtility.LogDebug($"DataRepository.GetJournalLineAttributes: CubeId={cubeId}, LedgerId={ledgerId}, Attributes={result.Count}");
+            return result;
+        }
+
         public ObservableCollection<JournalSourceModel> GetJournalSources(long cubeId, long ledgerId)
         {
             const string sql = "SELECT jeSourceName, sourceName FROM JOURNALSOURCES WHERE cubeId = @cubeId AND ledgerId = @ledgerId;";

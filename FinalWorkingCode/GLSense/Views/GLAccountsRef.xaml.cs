@@ -37,8 +37,23 @@ namespace GLSense.Views
             set => SetValue(TagNameProperty, value);
         }
 
+        // OISR-23074: tooltip wording, so the same box serves other pickers (Journal Line Attributes).
+        // Set once in XAML; defaults are the account wording. Applied from code because tooltips are a
+        // separate visual tree that bindings to this control do not reach.
+        public string ToolTipTitle { get; set; } = "Selected GL Accounts";
+        public string EmptyText { get; set; } = "No accounts selected";
+        public string HintText { get; set; } = "Click the hand pointer icon to select accounts";
+        public string EditTitle { get; set; } = "Select GL Accounts";
+        public string EditDescription { get; set; } = "Click to open accounts selection window";
+        public string ClearTitle { get; set; } = "Clear Accounts";
+        public string ClearDescription { get; set; } = "Click to clear the selected accounts";
+
         // Event passed to hosting window when Text changes
         public event EventHandler<CellReferenceChangedEventArgs> CellReferenceChanged;
+
+        // OISR-23074: when subscribed, the hand button raises this instead of opening the accounts window
+        // (the Journal Line Attributes row opens its own window).
+        public event EventHandler EditRequested;
 
         private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
@@ -58,13 +73,19 @@ namespace GLSense.Views
         {
             if (toolTipTextBlock != null)
             {
-                toolTipTextBlock.Text = string.IsNullOrEmpty(Text) ? "No accounts selected" : Text;
+                toolTipTextBlock.Text = string.IsNullOrEmpty(Text) ? EmptyText : Text;
             }
         }
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
             LogUtility.LogDebug($"GLAccountsRef.UserControl_Loaded invoked - TagName={TagName}");
+            toolTipTitleBlock.Text = ToolTipTitle;
+            toolTipHintBlock.Text = HintText;
+            editTitleBlock.Text = EditTitle;
+            editDescriptionBlock.Text = EditDescription;
+            clearTitleBlock.Text = ClearTitle;
+            clearDescriptionBlock.Text = ClearDescription;
             // Initialize tooltip with current text
             UpdateToolTipText();
         }
@@ -72,6 +93,11 @@ namespace GLSense.Views
         private void BtnEdit_Click(object sender, RoutedEventArgs e)
         {
             LogUtility.LogDebug($"GLAccountsRef.BtnEdit_Click invoked - TagName={TagName}");
+            if (EditRequested != null)
+            {
+                EditRequested.Invoke(this, EventArgs.Empty);
+                return;
+            }
             try
             {
                 GLSegmentRef dlg = new(Text);

@@ -165,6 +165,7 @@
     <Compile Include="Helpers\ExcelExternalRef.cs" />
     <Compile Include="Helpers\ExcelRangeHelper.cs" />
     <Compile Include="Helpers\ExceptionHelper.cs" />
+    <Compile Include="Helpers\JournalLineAttributeFilter.cs" />
     <Compile Include="Helpers\JsonGlobals.cs" />
     <Compile Include="Helpers\PerformanceHelper.cs" />
     <Compile Include="Helpers\StrictCertificateValidator.cs" />
@@ -289,6 +290,9 @@
     </Compile>
     <Compile Include="Views\GLRollerGroups.xaml.cs">
       <DependentUpon>GLRollerGroups.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\GLJournalLineAttributes.xaml.cs">
+      <DependentUpon>GLJournalLineAttributes.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\GLSegmentRef.xaml.cs">
       <DependentUpon>GLSegmentRef.xaml</DependentUpon>
@@ -415,6 +419,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\GLRollerGroups.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\GLJournalLineAttributes.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

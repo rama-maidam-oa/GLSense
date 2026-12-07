@@ -173,6 +173,7 @@
     <Compile Include="Helpers\ExcelExternalRef.cs" />
     <Compile Include="Helpers\ExcelOperationsHelper.cs" />
     <Compile Include="Helpers\ExcelRangeHelper.cs" />
+    <Compile Include="Helpers\JournalLineAttributeFilter.cs" />
     <Compile Include="Helpers\ExcelRefManager.cs" />
     <Compile Include="Helpers\ExcelSaveCopyHelper.cs" />
     <Compile Include="Helpers\ExcelWindowPositioning.cs" />
@@ -288,6 +289,9 @@
     </Compile>
     <Compile Include="Views\GLGetPeriodStartEnd.xaml.cs">
       <DependentUpon>GLGetPeriodStartEnd.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\GLJournalLineAttributes.xaml.cs">
+      <DependentUpon>GLJournalLineAttributes.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\GLJobsMonitor.xaml.cs">
       <DependentUpon>GLJobsMonitor.xaml</DependentUpon>
@@ -417,6 +421,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\GLGetPeriodStartEnd.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\GLJournalLineAttributes.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

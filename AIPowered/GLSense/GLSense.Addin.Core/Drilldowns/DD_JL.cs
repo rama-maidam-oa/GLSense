@@ -442,7 +442,10 @@ namespace GLSense.Addin.Core.Drilldowns
                     jeCategoryName = parts.ElementAtOrDefault(10),
                     status = parts.ElementAtOrDefault(11),
                     startDate=parts.ElementAtOrDefault(12),
-                    endDate = parts.ElementAtOrDefault(13)
+                    endDate = parts.ElementAtOrDefault(13),
+                    // OISR-23074: fields 15+ are the row's journal line attribute filter, sent back unchanged (opaque).
+                    // Left null (not sent) for an ordinary 14-field token, so older servers see the same request.
+                    journalLineAttributeFilter = parts.Length > 14 ? string.Join("~~", parts.Skip(14)) : null
                 });
             }
 
@@ -784,6 +787,7 @@ namespace GLSense.Addin.Core.Drilldowns
         public string? status { get; set; }
         public string? startDate { get; set; }
         public string? endDate { get; set; }
+        public string? journalLineAttributeFilter { get; set; }
     }
 
     public class JournalDD

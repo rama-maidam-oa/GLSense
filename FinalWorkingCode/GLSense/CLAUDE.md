@@ -1579,3 +1579,46 @@ The last piece left out of parts 1-2. Ported from AIPowered 11.1.3 (its CLAUDE.m
   4-20 min per sheet on QA02), counts unchanged on the 4 valid sheets; Sheet snapshot (Sheet3 only, 6 numbers, no
   GLSense formulas) 12 s; Book snapshot 14 s (6 sheets, 978 numbers, no formulas, no "Click Refresh..."); failed Book
   snapshot left no file; snapshot files open without a repair prompt; no ERROR lines; Excel quit in 8-52 s.
+## Journal line attribute filter (OISR-23074; POC on `11.1.2_POC`, released on `11.1.3`)
+
+- **Feature, ported from GLSense Online** (`feature/OISR-23075-journal-line-attributes`; spec in the OISR-23074 Jira
+  comment). A balance can be narrowed to journal lines whose DFF attributes (GL_JE_LINES ATTRIBUTE1..20) hold given
+  values. The filter is the last `GLSense_GetBalance` argument (after the segments), which was always `""`:
+  `"ATTRIBUTE1=AGENCY|ATTRIBUTE3=TX"`, a bare whole-filter reference `$H$25`, or a concatenation
+  `"ATTRIBUTE1="&$B$2&"|ATTRIBUTE3=TX"`. Text not starting with ATTRIBUTE is not a filter.
+- **Ledger setup data:** `journalLineAttributes` (filterable, ATTRIBUTE1..20 only) stored in new table
+  `JOURNALLINEATTRIBUTES` (one row per value), cleared with the other ledger tables.
+- **Balance Configurator:** new "Journal Line Attributes" row (text box, open button, Clear, whole-filter reference;
+  text and reference exclude each other) and new `Views\GLJournalLineAttributes` window (value combo `value -
+  description` or typed, or a cell reference, per attribute; ATTRIBUTE1..20 fallback when the cube lists none).
+  Form fill reads the argument as written (index 12 for one account reference, else 11 + segment count); Ok writes
+  it in one of the three shapes and validates (ATTRIBUTE1..20, no repeat, no `"`). Shared logic in
+  `Helpers\JournalLineAttributeFilter.cs`.
+- **Requests:** the server reads the filter only from formula text, so `Balances.inputFormula` (all arguments quoted,
+  filter resolved, last) is sent for a filtered balance only; unfiltered requests are unchanged (null is omitted).
+  Single-cell refresh: Excel has already evaluated the argument. Balance drilldowns: the argument is evaluated with
+  `Worksheet.Evaluate` (the formula parser would split `|`/`$`). UDF `;` form: the filter (slot 2) is moved to right
+  after the last split segment so the cache key matches the bulk-refresh key (`DataTableBuilder.CreateFormulaKey`).
+- **Row drilldowns (`DD_JL`, JL / BLDD_SL / BLDD_UF):** token fields 15+ are sent back unchanged as
+  `journalLineAttributeFilter` (omitted for a 14-field token).
+- **Not done (POC scope):** sheet/workbook refresh (`sheet-balances` upload) relies on the server resolving the
+  formulas in the uploaded file - not confirmed by the Online team; server error messages and the new drilldown
+  attribute columns not checked; the configurator is not hidden while the attributes window is open (same as
+  Account Assignment); a cube using all 20 segments has no slot for the filter.
+  **Status: FinalWorkingCode `11.1.2_POC` only.** Build-verified; helper checked via reflection; not run in Excel.
+- **Ported to `11.1.3` (07-Dec-2026)** with the UI follow-ups made on the AIPowered POC (its CLAUDE.md 150):
+  - `GLJournalLineAttributes`: a `SuggestAppendComboBox` (the `CompactCombo` style targets it; a plain ComboBox with that
+    style threw on open) for attributes the ledger setup data lists values for, a text box otherwise; `SelectedItem` bound
+    to the row's `SelectedValue`, because a list pick does not change the combo's `Text` (picks were lost on Ok).
+  - The Journal Line Attributes row is the Account Assignment box (`GLAccountsRef`): its new `EditRequested` event (when
+    subscribed, the hand button raises it instead of opening `GLSegmentRef`) opens the attributes window; new tooltip
+    wording properties (defaults = the account wording, so Account Assignment is unchanged).
+  - Journal Source / Category / Line Attributes are in a "Journal Parameters" expander, as in GLSense Online: closed for a
+    new balance, opened when the loaded formula uses any of them (`IsJournalParametersExpanded`, set in
+    `ApplyFormulaParamsAsync` / `ResetWindowAsync`), and opened when the filter fails validation on Ok.
+  - 11.1.3 merge points: `Balances.inputFormula` already existed (JSON refresh) - one property; the ";"-form filter
+    handling moved into `BuildGetBalanceKey` (shared by the UDF and the JSON refresh); `BulkRefreshProcess.Json` keeps a
+    filtered balance's own `inputFormula` instead of the padded 31-argument text, which would bury the filter.
+  Verified: build; attributes window Ok flow on the built DLL (prefill, list picks, typed value -> the expected filter);
+  configurator XAML loads with the expander and the `GLAccountsRef` row. The configurator itself needs Excel to construct,
+  so its bindings were checked on the AIPowered copy only. Not run in Excel.

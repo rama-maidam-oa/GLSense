@@ -1762,11 +1762,18 @@ namespace GLSense.Addin.Core.Udf
 
             if (!string.IsNullOrWhiteSpace(segmentValues[0]) && segmentValues[0].Contains(";"))
             {
+                // OISR-23074: in the ";" form the journal line attribute filter is the 2nd segment slot and would be
+                // overwritten by segment 2. Keep it right after the last segment.
+                string jlaFilter = JournalLineAttributeFilter.IsFilter(segmentValues[1]) ? segmentValues[1] : null;
+
                 var combinedSegments = SplitCombinedSegments(segmentValues[0]);
                 for (int i = 0; i < segmentValues.Length && i < combinedSegments.Length; i++)
                 {
                     segmentValues[i] = combinedSegments[i];
                 }
+
+                if (jlaFilter != null && combinedSegments.Length < segmentValues.Length)
+                    segmentValues[combinedSegments.Length] = jlaFilter;
             }
 
             var parametersList = new List<object>

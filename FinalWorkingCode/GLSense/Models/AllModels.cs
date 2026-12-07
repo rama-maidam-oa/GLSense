@@ -66,6 +66,10 @@ namespace GLSense.Models
         [JsonPropertyName("journalcategories")]
         public JECategories[] journalcategories { get; set; }
 
+        // OISR-23074: GL_JE_LINES DFF attributes (ATTRIBUTE1..20) a balance can be filtered by.
+        [JsonPropertyName("journalLineAttributes")]
+        public JournalLineAttribute[] journalLineAttributes { get; set; }
+
         [JsonPropertyName("activity")]
         public string[] activity { get; set; }
 
@@ -77,6 +81,36 @@ namespace GLSense.Models
 
         [JsonPropertyName("currencies")]
         public string[] currencies { get; set; }
+    }
+
+    public class JournalLineAttribute
+    {
+        [JsonPropertyName("segmentName")]
+        public string segmentName { get; set; }
+
+        [JsonPropertyName("displayName")]
+        public string displayName { get; set; }
+
+        // object, not bool: a "true"/"Y" string from the server must not fail the whole ledger-setup-data parse.
+        [JsonPropertyName("filterable")]
+        public object filterable { get; set; }
+
+        public bool IsFilterable =>
+            filterable != null &&
+            (string.Equals(filterable.ToString(), "true", System.StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(filterable.ToString(), "Y", System.StringComparison.OrdinalIgnoreCase));
+
+        [JsonPropertyName("values")]
+        public JournalLineAttributeValue[] values { get; set; }
+    }
+
+    public class JournalLineAttributeValue
+    {
+        [JsonPropertyName("value")]
+        public string value { get; set; }
+
+        [JsonPropertyName("description")]
+        public string description { get; set; }
     }
 
     public class Period
@@ -323,6 +357,22 @@ namespace GLSense.Models
         public string JeCategoryName { get; set; }
         public string CategoryName { get; set; }
     }
+    // OISR-23074: one journal line attribute (ATTRIBUTE<n>) with its configured values, for the attributes window.
+    [ComVisible(false)]
+    public class JournalLineAttributeModel
+    {
+        public int Number { get; set; }
+        public string Label { get; set; }
+        public List<JournalLineAttributeValueModel> Values { get; set; } = new List<JournalLineAttributeValueModel>();
+    }
+
+    public class JournalLineAttributeValueModel
+    {
+        public string Value { get; set; }
+        public string Description { get; set; }
+        public string Display => string.IsNullOrWhiteSpace(Description) ? Value : $"{Value} - {Description}";
+    }
+
     public class PeriodModel
     {
         public long CubeId { get; set; }

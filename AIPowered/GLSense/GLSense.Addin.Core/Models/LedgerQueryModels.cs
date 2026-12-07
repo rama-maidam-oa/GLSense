@@ -28,6 +28,10 @@ namespace GLSense.Addin.Core.Models
         [JsonPropertyName("journalcategories")]
         public JECategories[] journalcategories { get; set; }
 
+        // OISR-23074: GL_JE_LINES DFF attributes (ATTRIBUTE1..20) a balance can be filtered by.
+        [JsonPropertyName("journalLineAttributes")]
+        public JournalLineAttribute[] journalLineAttributes { get; set; }
+
         [JsonPropertyName("activity")]
         public string[] activity { get; set; }
 
@@ -39,6 +43,36 @@ namespace GLSense.Addin.Core.Models
 
         [JsonPropertyName("currencies")]
         public string[] currencies { get; set; }
+    }
+
+    public class JournalLineAttribute
+    {
+        [JsonPropertyName("segmentName")]
+        public string segmentName { get; set; }
+
+        [JsonPropertyName("displayName")]
+        public string displayName { get; set; }
+
+        // object, not bool: a "true"/"Y" string from the server must not fail the whole ledger-setup-data parse.
+        [JsonPropertyName("filterable")]
+        public object filterable { get; set; }
+
+        public bool IsFilterable =>
+            filterable != null &&
+            (string.Equals(filterable.ToString(), "true", System.StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(filterable.ToString(), "Y", System.StringComparison.OrdinalIgnoreCase));
+
+        [JsonPropertyName("values")]
+        public JournalLineAttributeValue[] values { get; set; }
+    }
+
+    public class JournalLineAttributeValue
+    {
+        [JsonPropertyName("value")]
+        public string value { get; set; }
+
+        [JsonPropertyName("description")]
+        public string description { get; set; }
     }
 
     public class Period

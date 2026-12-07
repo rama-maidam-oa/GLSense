@@ -57,6 +57,17 @@ namespace GLSense.Addin.Core.Views
             set => SetValue(TagNameProperty, value);
         }
 
+        // OISR-23074: tooltip wording, so the same box serves other pickers (Journal Line Attributes).
+        // Set once in XAML; defaults are the account wording. Applied from code because tooltips are a
+        // separate visual tree that bindings to this control do not reach.
+        public string ToolTipTitle { get; set; } = "Selected GL Accounts";
+        public string EmptyText { get; set; } = "No accounts selected";
+        public string HintText { get; set; } = "Click the hand pointer icon to select accounts";
+        public string EditTitle { get; set; } = "Select GL Accounts";
+        public string EditDescription { get; set; } = "Click to open accounts selection window";
+        public string ClearTitle { get; set; } = "Clear Accounts";
+        public string ClearDescription { get; set; } = "Click to clear the selected accounts";
+
         // Event passed to hosting window when Text changes.
         // Reuses GLSense.Addin.Core.Views.CellReferenceChangedEventArgs, already defined
         // in Views\ExcelRefEditControl.xaml.cs for this same namespace/purpose.
@@ -84,12 +95,19 @@ namespace GLSense.Addin.Core.Views
         {
             if (toolTipTextBlock != null)
             {
-                toolTipTextBlock.Text = string.IsNullOrEmpty(Text) ? "No accounts selected" : Text;
+                toolTipTextBlock.Text = string.IsNullOrEmpty(Text) ? EmptyText : Text;
             }
         }
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            toolTipTitleBlock.Text = ToolTipTitle;
+            toolTipHintBlock.Text = HintText;
+            editTitleBlock.Text = EditTitle;
+            editDescriptionBlock.Text = EditDescription;
+            clearTitleBlock.Text = ClearTitle;
+            clearDescriptionBlock.Text = ClearDescription;
+
             // Initialize tooltip with current text
             UpdateToolTipText();
         }

@@ -180,6 +180,7 @@ namespace GLSense.Addin.Core.Views
             // wire AcctsRef's Edit button to open it, mirroring the old monolith's
             // GLAccountsRef.xaml.cs BtnEdit_Click (see AcctsRef_EditRequested below).
             AcctsRef.EditRequested += AcctsRef_EditRequested;
+            JlaRef.EditRequested += JlaRef_EditRequested; // OISR-23074
         }
 
         // Centralizes ALL wheel-scrolling through MainScrollViewer, regardless of which
@@ -237,6 +238,22 @@ namespace GLSense.Addin.Core.Views
             catch (Exception ex)
             {
                 ServiceLocator.Logger?.LogException(ex, "GLBalanceConfigurator.AcctsRef_EditRequested");
+            }
+        }
+
+        // OISR-23074: Journal Line Attributes row's hand button (JlaRef); its eraser clears the text itself.
+        private void JlaRef_EditRequested(object sender, EventArgs e)
+        {
+            ServiceLocator.Logger?.LogDebug("GLBalanceConfigurator.JlaRef_EditRequested invoked");
+            try
+            {
+                var dlg = new GLJournalLineAttributes(vm.GetJournalLineAttributes(), vm.JournalLineAttributeText, CellReference.Text);
+                if (dlg.ShowDialog() == true)
+                    vm.JournalLineAttributeText = dlg.FilterText;
+            }
+            catch (Exception ex)
+            {
+                ServiceLocator.Logger?.LogException(ex, "GLBalanceConfigurator.JlaRef_EditRequested");
             }
         }
 

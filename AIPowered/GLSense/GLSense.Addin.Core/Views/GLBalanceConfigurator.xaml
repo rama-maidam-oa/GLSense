@@ -922,6 +922,19 @@
                                 </views:ExcelRefEditControl>
                             </Grid>
 
+                            <!-- OISR-23074: Journal Source / Category / Line Attributes grouped; closed for a new balance,
+                                 opened when the loaded formula uses any of them (as in GLSense Online) -->
+                            <Expander x:Name="JournalParametersExpander"
+                                      Style="{StaticResource BlueCircleExpanderStyle}"
+                                      IsExpanded="{Binding IsJournalParametersExpanded, Mode=TwoWay}"
+                                      Margin="0,4">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <iconPacks:PackIconFontAwesome Kind="BookSolid" Width="14" Height="14" Foreground="#2E86AB" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Journal Parameters" Style="{StaticResource SectionHeaderStyle1}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Expander.Header>
+                            <StackPanel>
                             <!-- Row 12: Journal Source - Collapsible -->
                             <Grid Style="{StaticResource ConfigRowStyle}"
                                   Visibility="{Binding IsJournalSourceVisible, Converter={StaticResource BoolToVis}}">
@@ -1029,6 +1042,39 @@
                                     </views:ExcelRefEditControl.IsEnabled>
                                 </views:ExcelRefEditControl>
                             </Grid>
+
+                            <!-- Row 13b: Journal Line Attributes (OISR-23074) - filter text or a cell holding the whole filter -->
+                            <Grid Style="{StaticResource ConfigRowStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ConfigLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Label Grid.Column="0" Content="Journal Line Attributes:" Style="{StaticResource ConfigLabelStyle}"/>
+                                <!-- Same box as Account Assignment(s): hand button opens GLJournalLineAttributes, eraser clears -->
+                                <views:GLAccountsRef x:Name="JlaRef"
+                                                     Grid.Column="1"
+                                                     Margin="0,0,8,0"
+                                                     Height="28"
+                                                     Text="{Binding JournalLineAttributeText, Mode=TwoWay}"
+                                                     IsEnabled="{Binding IsJournalLineAttributeTextEnabled}"
+                                                     TagName="Balance Configurator Journal Line Attributes Field"
+                                                     ToolTipTitle="Journal Line Attributes"
+                                                     EmptyText="No journal line attributes selected"
+                                                     HintText="Click the hand pointer icon to select journal line attributes"
+                                                     EditTitle="Select Journal Line Attributes"
+                                                     EditDescription="Click to open the journal line attributes window"
+                                                     ClearTitle="Clear Journal Line Attributes"
+                                                     ClearDescription="Click to clear the journal line attributes"/>
+                                <views:ExcelRefEditControl x:Name="RefJournalLineAttributes"
+                                                           Grid.Column="2"
+                                                           Height="28"
+                                                           Text="{Binding JournalLineAttributeRef, Mode=TwoWay}"
+                                                           IsEnabled="{Binding IsJournalLineAttributeRefEnabled}"
+                                                           TagName="Balance Configurator Journal Line Attributes Field"/>
+                            </Grid>
+                            </StackPanel>
+                            </Expander>
 
                             <!-- Row 14: Account Assignments -->
                             <Grid Style="{StaticResource ConfigRowStyle}">

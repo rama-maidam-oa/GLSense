@@ -231,6 +231,17 @@ namespace GLSense.Helpers
             FOREIGN KEY (cubeId, ledgerId) REFERENCES LEDGERS(cubeId, ledgerId) ON DELETE CASCADE
         );
 
+        CREATE TABLE IF NOT EXISTS JOURNALLINEATTRIBUTES (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cubeId INTEGER NOT NULL,
+            ledgerId INTEGER NOT NULL,
+            segmentName TEXT NOT NULL,
+            displayName TEXT,
+            value TEXT,
+            description TEXT,
+            FOREIGN KEY (cubeId, ledgerId) REFERENCES LEDGERS(cubeId, ledgerId) ON DELETE CASCADE
+        );
+
         CREATE TABLE IF NOT EXISTS CURRENCIES (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             cubeId INTEGER NOT NULL,
@@ -348,6 +359,7 @@ namespace GLSense.Helpers
                     "BUDGETS",
                     "CURRENCIES",
                     "JOURNALCATEGORIES",
+                    "JOURNALLINEATTRIBUTES",
                     "JOURNALSOURCES",
                     "ENCUMBRANCES",
                     "ACTIVITY",

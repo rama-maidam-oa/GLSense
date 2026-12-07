@@ -167,7 +167,7 @@ namespace GLSense.Models
             if (!HasSufficientParameters(funcValues, cell))
                 return;
 
-            AddBalanceFromParameters(cell, funcValues, allBalances);
+            AddBalanceFromParameters(cell, funcValues, allBalances, formula);
         }
         private static void ProcessMultipleBalanceFunctions(Excel.Range cell, string formula, List<Balances> allBalances)
         {
@@ -186,7 +186,7 @@ namespace GLSense.Models
             if (funcValues == null)
                 return;
 
-            AddBalanceFromParameters(cell, funcValues, allBalances);
+            AddBalanceFromParameters(cell, funcValues, allBalances, functionFormula);
         }
         private static bool HasSufficientParameters(List<string> funcValues, Excel.Range cell)
         {
@@ -198,16 +198,43 @@ namespace GLSense.Models
             LogInsufficientParametersError(cell);
             return false;
         }
-        private static void AddBalanceFromParameters(Excel.Range cell, List<string> parameters, List<Balances> allBalances)
+        private static void AddBalanceFromParameters(Excel.Range cell, List<string> parameters, List<Balances> allBalances, string functionFormula)
         {
             var cellAddress = GetR1C1Address(cell);
-            var result = CreateFromXllParameters(cellAddress, parameters);
+            var result = CreateFromXllParameters(cellAddress, parameters, EvaluateJournalLineAttributeFilter(cell, functionFormula));
 
             if (result is Balances balance)
             {
                 allBalances.Add(balance);
             }
         }
+        // OISR-23074: the filter argument can be a quoted text, a bare reference or a "..."&$B$2&"..." concatenation.
+        // The formula parser reads "|" and "$" as reference syntax, so let Excel evaluate the argument as written,
+        // in the cell's own sheet. "" = no filter (also for a value that does not start with ATTRIBUTE).
+        private static string EvaluateJournalLineAttributeFilter(Excel.Range cell, string functionFormula)
+        {
+            try
+            {
+                var rawArgs = ClsFormulaParser.ExtractArguments(functionFormula ?? string.Empty);
+                if (rawArgs.Count <= 12)
+                    return string.Empty;
+
+                string rawArg = rawArgs[rawArgs.Count - 1];
+                if (string.IsNullOrWhiteSpace(rawArg) || rawArg.Trim() == "\"\"")
+                    return string.Empty;
+
+                Excel.Worksheet sheet = cell.Worksheet;
+                object value = sheet.Evaluate(rawArg);
+                string text = value as string ?? string.Empty;
+                return JournalLineAttributeFilter.IsFilter(text) ? text.Trim() : string.Empty;
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, "BalanceDto.EvaluateJournalLineAttributeFilter");
+                return string.Empty;
+            }
+        }
+
         private static string GetR1C1Address(Excel.Range cell)
         {
             return cell.Address[true, true, Excel.XlReferenceStyle.xlR1C1, false];
@@ -223,7 +250,7 @@ namespace GLSense.Models
             LogUtility.LogError(
                 $"Insufficient parameters in GLSense_GetBalance formula at {GetA1Address(cell)}");
         }
-        public static object CreateFromXllParameters(string cellRef, List<string> args)
+        public static object CreateFromXllParameters(string cellRef, List<string> args, string filterOverride = null)
         {
             // Bulk refresh builds one DTO per balance inside BeginBatchLookupCache and logs counts/failures itself.
             if (_batchLookups == null)
@@ -374,6 +401,14 @@ namespace GLSense.Models
             // Process segments
             var processedSegments = ProcessSegments(args.Skip(11).ToArray(), ledgerName);
             balance.segments = processedSegments.Count > 0 ? processedSegments.ToArray() : null;
+
+            // OISR-23074: journal line attribute filter (argument after the segments).
+            string filter = filterOverride ?? JournalLineAttributeFilter.FindInArguments(args);
+            if (!string.IsNullOrWhiteSpace(filter))
+            {
+                balance.inputFormula = JournalLineAttributeFilter.BuildInputFormula(args, filter);
+                LogUtility.LogDebug($"BalanceDto.CreateFromXllParameters: journal line attribute filter '{filter}' for {cellRef}");
+            }
 
             return balance;
         }
@@ -783,7 +818,8 @@ namespace GLSense.Models
     }
     public class Balances
     {
-        // excelSheet/inputFormula: set only by the JSON refresh (/sheet-balances-json); null elsewhere, so the
+        // excelSheet/inputFormula: set by the JSON refresh (/sheet-balances-json); inputFormula also for a balance with a
+        // journal line attribute filter (OISR-23074, the server reads the filter from it). Null otherwise, so the
         // single-cell /balance payload is unchanged (JsonGlobals skips nulls).
         public string excelSheet { get; set; }
         public string inputFormula { get; set; }

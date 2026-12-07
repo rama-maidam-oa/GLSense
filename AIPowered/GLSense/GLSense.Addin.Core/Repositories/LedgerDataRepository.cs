@@ -88,7 +88,7 @@ namespace GLSense.Addin.Core.Repositories
                 var tablesToClear = new[]
                 {
                     "ACTIVITY", "JOURNALSOURCES", "ENCUMBRANCES",
-                    "JOURNALCATEGORIES", "CURRENCIES", "BUDGETS",
+                    "JOURNALCATEGORIES", "JOURNALLINEATTRIBUTES", "CURRENCIES", "BUDGETS",
                     "PERIODS", "SEGMENTS", "SEGMENT_VALUES", "SEGMENT_HIERARCHY_CACHE"
                 };
 
@@ -120,6 +120,7 @@ namespace GLSense.Addin.Core.Repositories
                 InsertJournalSources(conn, transaction, cubeId, ledgerId, records.journalsources);
                 InsertEncumbrances(conn, transaction, cubeId, ledgerId, records.encumbrances);
                 InsertJournalCategories(conn, transaction, cubeId, ledgerId, records.journalcategories);
+                InsertJournalLineAttributes(conn, transaction, cubeId, ledgerId, records.journalLineAttributes);
                 InsertCurrencies(conn, transaction, cubeId, ledgerId, records.currencies);
 
                 if (records.ledgers?.ledgerData != null)
@@ -259,6 +260,47 @@ namespace GLSense.Addin.Core.Repositories
                     cmd.Parameters.AddWithValue("@jeCategoryName", cat.jeCategoryName ?? (object)DBNull.Value);
                     cmd.Parameters.AddWithValue("@categoryName", cat.categoryName ?? (object)DBNull.Value);
                     cmd.ExecuteNonQuery();
+                }
+            }
+            catch (Exception ex)
+            {
+                ServiceLocator.Logger?.LogException(ex);
+            }
+        }
+
+        // OISR-23074: one row per configured value; an attribute without a value list gets one row with a NULL value.
+        private static void InsertJournalLineAttributes(SQLiteConnection conn, SQLiteTransaction transaction,
+                                                  long cubeId, long ledgerId, JournalLineAttribute[] attributes)
+        {
+            try
+            {
+                if (attributes == null || attributes.Length == 0) return;
+
+                using var cmd = conn.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText = @"INSERT INTO JOURNALLINEATTRIBUTES
+                          (cubeId, ledgerId, segmentName, displayName, value, description)
+                          VALUES (@cubeId, @ledgerId, @segmentName, @displayName, @value, @description);";
+
+                foreach (var attr in attributes)
+                {
+                    if (attr == null || !attr.IsFilterable || JournalLineAttributeFilter.AttributeNumber(attr.segmentName) == 0)
+                        continue;
+
+                    var values = attr.values != null && attr.values.Length > 0
+                        ? attr.values
+                        : new[] { new JournalLineAttributeValue() };
+
+                    foreach (var v in values)
+                    {
+                        cmd.Parameters.Clear();
+                        AddCommonParameters(cmd, cubeId, ledgerId);
+                        cmd.Parameters.AddWithValue("@segmentName", attr.segmentName.Trim().ToUpperInvariant());
+                        cmd.Parameters.AddWithValue("@displayName", attr.displayName ?? (object)DBNull.Value);
+                        cmd.Parameters.AddWithValue("@value", v?.value ?? (object)DBNull.Value);
+                        cmd.Parameters.AddWithValue("@description", v?.description ?? (object)DBNull.Value);
+                        cmd.ExecuteNonQuery();
+                    }
                 }
             }
             catch (Exception ex)

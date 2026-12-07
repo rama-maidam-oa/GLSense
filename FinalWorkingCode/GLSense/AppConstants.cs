@@ -28,7 +28,7 @@ namespace GLSense
 
         // Default version info (can be overridden at runtime if needed)
         public const string DefaultVersion = "11.1.3";
-        public const string DefaultCommitDate = "02-Dec-2026";
+        public const string DefaultCommitDate = "07-Dec-2026";
 
         // Default values
         public const int DefaultSegmentPickedIndex = -1;

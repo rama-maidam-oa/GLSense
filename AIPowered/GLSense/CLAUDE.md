@@ -9377,3 +9377,63 @@ one ran started another that overwrote them.
 - **Same-issue sweep:** every `finance-cubes` caller in AIPowered - only `AddinEntry.LoginFromXLEdge` besides GLLogin;
   it logs and shows nothing to the user (like VB's `LoginFromEdge`), so left as is.
 - **Verified:** `GLSense.Addin.Core` builds (`/p:SignAssembly=false`, the known pfx import issue). Not yet run in Excel.
+
+## 150. Journal line attribute filter for balances (OISR-23074, 07-Dec-2026; POC on `11.1.3_POC`, released on `11.1.3`)
+- **Request:** customer POC; GLSense Online already filters balances by journal line attributes (GL_JE_LINES DFF,
+  OISR-23075). Bring the same to the add-in. Spec from the OISR-23074 comment.
+- **Formula:** the filter is the last `GLSense_GetBalance` argument after the segments (was always `""`):
+  `ATTRIBUTE<n>=value` joined by `|`, n 1..20, case-insensitive, no attribute twice, no `|` or `"` in a value. It can be
+  a quoted text, a bare cell holding the whole filter (`$H$25`), or a concatenation (`"ATTRIBUTE1="&$B$2&"|ATTRIBUTE3=TX"`).
+  Text that does not start with ATTRIBUTE is not a filter. The server reads the filter only from `inputFormula`.
+- **Changes:**
+  - `ledger-setup-data` `journalLineAttributes` -> new `JOURNALLINEATTRIBUTES` table (`SQLiteHelper`; filled and cleared
+    by `LedgerDataRepository`, filterable ATTRIBUTE1..20 only); `DataRepository.GetJournalLineAttributes` (falls back to
+    ATTRIBUTE1..20 when the cube lists none). Models in `LedgerQueryModels.cs` / `PeriodModels.cs`.
+  - New `Helpers\JournalLineAttributeFilter.cs` (parse/validate/join, formula argument <-> text, `BuildInputFormula`).
+  - `BalanceDto.CreateFromXllParameters(..., filterOverride)`: a filtered balance gets `inputFormula` =
+    `GLSENSE_GETBALANCE(...)` with the resolved filter last. Drilldown (`AddBalanceFromParameters`) evaluates the raw
+    last argument with `Worksheet.Evaluate` (the formula parser reads `|`/`$` as references). Unfiltered requests unchanged.
+  - JSON refresh (`BulkRefreshProcess.Json`): uses that `inputFormula` when set (the 31-argument padded text would bury
+    the filter); otherwise the old text.
+  - `UdfDispatcher.BuildGetBalanceKey`: in the `;` form the filter sits in the 2nd segment slot and was overwritten by
+    the split; it is now kept right after the last segment.
+  - `DD_JL`: row token fields 15+ sent unchanged as `journalLineAttributeFilter` (null for a 14-field token).
+  - Balance Configurator: Journal Line Attributes row (text, open button, clear button, whole-filter cell reference),
+    read back from an existing formula (index 12 when the segments are one account reference, else 11 + segment count),
+    validated on Ok, written as the last argument. New `Views\GLJournalLineAttributes.xaml(.cs)` (BaseWindow,
+    IWarningHost so its reference boxes work): value or reference per attribute, blocks the balance cell itself.
+- **Same-issue sweep:** every place that builds a GetBalance request (single refresh, JSON refresh, balance drilldown,
+  UDF key) is covered above. First done in FinalWorkingCode 11.1.2 (commit 4959312; branch deleted at the user's
+  request - the POC belongs here). That window lacked IWarningHost.
+- **Open:** a cube using all 20 segments has no slot for the filter; server error text and the new drilldown columns
+  not checked; not run in Excel (needs a cube with DFF data).
+- **Verified:** `GLSense.Addin.Core` builds (BuildProjectReferences=false with dependency outputs copied from 11.1.3 -
+  the known pfx import issue); no new warnings. Reflection on the built DLL: parse errors and messages,
+  `FindInArguments`, `BuildInputFormula`, and `BuildGetBalanceKey` for `01;--1000;2000~` + filter ->
+  `01 / --1000 / 2000~ / ATTRIBUTE1=AGENCY`.
+- **Off-screen render check (07-Dec-2026):** both windows rendered from the built DLL with sample data. It found two bugs in the
+  new window, both fixed: `CompactCombo` targets `SuggestAppendComboBox` (a plain ComboBox threw a XamlParseException on
+  open, so the list now uses `SuggestAppendComboBox` and shows the value code), and BaseWindow's auto-size cut the list
+  to 1-2 rows (MinHeight 300 -> 480).
+- **Follow-up (user):** the configurator's open button uses the hand pointer like Account Assignment(s) (both icons 16 px).
+  In the window, an attribute with values in ledger setup data gets a dropdown; one without values gets a text box.
+- **Follow-up (user):** the row now uses the Account Assignment(s) box itself (`GLAccountsRef`, read-only text with the hand and
+  eraser inside): its `EditRequested` opens `GLJournalLineAttributes`. `GLAccountsRef` got optional tooltip-wording properties
+  (`ToolTipTitle`, `EmptyText`, `HintText`, `EditTitle`/`EditDescription`, `ClearTitle`/`ClearDescription`; defaults are
+  the account wording, so Account Assignment is unchanged). The filter text is now entered through the window, not typed.
+- **Coworker report (POC MSI): values picked in the attributes window did not reach the configurator on Ok.** Cause:
+  `SuggestAppendComboBox` writes a picked list item into its inner text box under its internal-update flag, so its `Text`
+  property (bound to the row's `Value`) never changes - only typed text does. `Value` stayed empty and Ok wrote an empty
+  filter. Fix: the row's new `SelectedValue` (the `Values` entry matching `Value`) is bound to `SelectedItem`; a pick sets
+  `Value`, and an existing value preselects its item on open. Verified with a harness on the built DLL (real `ShowDialog`):
+  prefill `ATTRIBUTE1=AGENCY|ATTRIBUTE3='Sheet1'!`$B`$2|ATTRIBUTE7=FED` shown, list picks GENERAL/ST + typed ATTRIBUTE2, Ok ->
+  `ATTRIBUTE1=GENERAL|ATTRIBUTE2=G-2024-117|ATTRIBUTE3='Sheet1'!`$B`$2|ATTRIBUTE7=ST`, and the configurator box (hosted in a
+  shown window) shows it. Same-issue sweep: no other `SuggestAppendComboBox` in Views binds `Text` without `SelectedItem`.
+- **Follow-up (customer): Journal Source, Journal Category and Journal Line Attributes are grouped in a "Journal Parameters"
+  expander (`JournalParametersExpander`, same `BlueCircleExpanderStyle` as Saved Configurations), collapsed by default.
+  The rows stay inside the shared-size scope, so their labels line up with the rest. Rendered collapsed and expanded.
+- **Follow-up (ticket comment 07-Dec, GLSense Online behaviour):** the section opens by itself when the loaded formula has a
+  Journal Source, Journal Category or Journal Line Attributes, and is closed for a new balance (`ResetWindowAsync`) or a formula
+  without them. New VM `IsJournalParametersExpanded` (TwoWay to the expander), set at the end of `ApplyFormulaParamsAsync` from
+  `HasJournalParameters()`; an invalid filter on Ok opens it before the warning. Verified hosted in a window on the built DLL.
+

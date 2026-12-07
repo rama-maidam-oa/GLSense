@@ -286,6 +286,21 @@ namespace GLSense.Addin.Core.Models
         public string CategoryName { get; set; }
     }
 
+    // OISR-23074: one journal line attribute (ATTRIBUTE<n>) with its configured values, for the attributes window.
+    public class JournalLineAttributeModel
+    {
+        public int Number { get; set; }
+        public string Label { get; set; }
+        public List<JournalLineAttributeValueModel> Values { get; set; } = new List<JournalLineAttributeValueModel>();
+    }
+
+    public class JournalLineAttributeValueModel
+    {
+        public string Value { get; set; }
+        public string Description { get; set; }
+        public string Display => string.IsNullOrWhiteSpace(Description) ? Value : $"{Value} - {Description}";
+    }
+
     // Port of GLSense.Models.AllModels.HierarchyRecord (FinalWorkingCode) - the shape
     // returned by the /rest/secure/finance/segment-hierarchy API and deserialized in
     // DataRepository.SaveHierarchyToCache (Group D). Field names are lowercase to match

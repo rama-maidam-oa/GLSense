@@ -39,14 +39,14 @@
                             <StackPanel x:Name="toolTipPanel">
                                 <StackPanel Orientation="Horizontal">
                                     <iconPacks:PackIconFontAwesome Kind="FileInvoiceDollarSolid" Width="12" Height="12" Foreground="#2E86AB" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Selected GL Accounts" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="toolTipTitleBlock" Text="Selected GL Accounts" FontWeight="SemiBold"/>
                                 </StackPanel>
                                 <!-- Tooltip text updated in code-behind -->
                                 <TextBlock x:Name="toolTipTextBlock" FontFamily="Segoe UI" Background="#F5F5F5" Padding="4" Margin="0,6,0,0" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="300" Text="No accounts selected"/>
                                 <Border Background="#FBB41A" CornerRadius="3" Padding="8,6" Margin="0,8,0,0">
                                     <StackPanel Orientation="Horizontal">
                                         <iconPacks:PackIconFontAwesome Kind="LightbulbRegular" Width="12" Height="12" Foreground="Black" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Click the hand pointer icon to select accounts" FontSize="11" FontStyle="Italic" Foreground="Black"/>
+                                        <TextBlock x:Name="toolTipHintBlock" Text="Click the hand pointer icon to select accounts" FontSize="11" FontStyle="Italic" Foreground="Black"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -81,9 +81,9 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <iconPacks:PackIconFontAwesome Kind="HandPointerSolid" Width="12" Height="12" Foreground="#2E86AB" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Select GL Accounts" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="editTitleBlock" Text="Select GL Accounts" FontWeight="SemiBold"/>
                                 </StackPanel>
-                                <TextBlock Text="Click to open accounts selection window" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="editDescriptionBlock" Text="Click to open accounts selection window" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </ToolTip>
                     </Button.ToolTip>
@@ -117,9 +117,9 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <iconPacks:PackIconFontAwesome Kind="EraserSolid" Width="12" Height="12" Foreground="#6C757D" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Clear Accounts" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="clearTitleBlock" Text="Clear Accounts" FontWeight="SemiBold"/>
                                 </StackPanel>
-                                <TextBlock Text="Click to clear the selected accounts" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="clearDescriptionBlock" Text="Click to clear the selected accounts" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </ToolTip>
                     </Button.ToolTip>

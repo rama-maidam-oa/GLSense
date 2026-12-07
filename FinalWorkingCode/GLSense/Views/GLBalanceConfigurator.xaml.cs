@@ -63,6 +63,7 @@ namespace GLSense.Views
         {
             LogUtility.LogDebug($"GLBalanceConfigurator.ctor invoked - parentPane={(parentPane != null)}");
             InitializeComponent();
+            JlaRef.EditRequested += JlaRef_EditRequested; // OISR-23074
 
             MinWidth = MinimumConfiguratorWidth;
             MainScrollViewer.MinWidth = MinimumConfiguratorWidth;
@@ -727,6 +728,25 @@ namespace GLSense.Views
             }
             vm.WriteFormulaToCell(rng);
         }
+        // OISR-23074: Journal Line Attributes row's hand button (JlaRef); its eraser clears the text itself.
+        private void JlaRef_EditRequested(object sender, EventArgs e)
+        {
+            LogUtility.LogDebug("GLBalanceConfigurator.JlaRef_EditRequested invoked");
+            try
+            {
+                var dlg = new GLJournalLineAttributes(vm.GetJournalLineAttributes(), vm.JournalLineAttributeText, CellReference.Text)
+                {
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                };
+                if (dlg.ShowDialogWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd) == true)
+                    vm.JournalLineAttributeText = dlg.FilterText;
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, "GLBalanceConfigurator.JlaRef_EditRequested");
+            }
+        }
+
         private void BtnCancelBottom_Click(object sender, RoutedEventArgs e)
         {
             LogUtility.LogDebug("GLBalanceConfigurator.BtnCancelBottom_Click invoked");

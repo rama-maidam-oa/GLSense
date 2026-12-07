@@ -344,6 +344,75 @@ namespace GLSense.Addin.Core.ViewModels
         public FieldBinding JournalCategoryField { get; set; } = new FieldBinding();
         public FieldBinding AccountAssignmentField { get; set; } = new FieldBinding();
 
+        // OISR-23074: journal line attribute filter - the conditions as text (values or cell references), or one
+        // cell that holds the whole filter. The two exclude each other.
+        private string _journalLineAttributeText = string.Empty;
+        public string JournalLineAttributeText
+        {
+            get => _journalLineAttributeText;
+            set
+            {
+                if (_journalLineAttributeText == (value ?? string.Empty)) return;
+                _journalLineAttributeText = value ?? string.Empty;
+                OnPropertyChanged(nameof(JournalLineAttributeText));
+                OnPropertyChanged(nameof(IsJournalLineAttributeRefEnabled));
+                UpdateParameterSummary();
+            }
+        }
+
+        private string _journalLineAttributeRef = string.Empty;
+        public string JournalLineAttributeRef
+        {
+            get => _journalLineAttributeRef;
+            set
+            {
+                if (_journalLineAttributeRef == (value ?? string.Empty)) return;
+                _journalLineAttributeRef = value ?? string.Empty;
+                OnPropertyChanged(nameof(JournalLineAttributeRef));
+                OnPropertyChanged(nameof(IsJournalLineAttributeTextEnabled));
+                UpdateParameterSummary();
+            }
+        }
+
+        public bool IsJournalLineAttributeTextEnabled => string.IsNullOrWhiteSpace(JournalLineAttributeRef);
+        public bool IsJournalLineAttributeRefEnabled => string.IsNullOrWhiteSpace(JournalLineAttributeText);
+
+        public void ClearJournalLineAttributes()
+        {
+            JournalLineAttributeText = string.Empty;
+            JournalLineAttributeRef = string.Empty;
+        }
+
+        // Journal Parameters section (Journal Source/Category/Line Attributes), as in GLSense Online: closed for a new
+        // balance, opened when the loaded formula uses any of the three.
+        private bool _isJournalParametersExpanded;
+        public bool IsJournalParametersExpanded
+        {
+            get => _isJournalParametersExpanded;
+            set
+            {
+                if (_isJournalParametersExpanded == value) return;
+                _isJournalParametersExpanded = value;
+                OnPropertyChanged(nameof(IsJournalParametersExpanded));
+            }
+        }
+
+        private bool HasJournalParameters()
+        {
+            static bool Has(object? v) => !string.IsNullOrWhiteSpace(v?.ToString());
+            return Has(JournalSourceField.ComboValue) || Has(JournalSourceField.RefValue)
+                || Has(JournalCategoryField.ComboValue) || Has(JournalCategoryField.RefValue)
+                || Has(JournalLineAttributeText) || Has(JournalLineAttributeRef);
+        }
+
+        /// <summary>Attribute rows of the selected ledger (ATTRIBUTE1..20 by column name when the cube lists none).</summary>
+        public List<JournalLineAttributeModel> GetJournalLineAttributes()
+        {
+            long cubeId = AppState.Instance.SelectedCube?.CubeId ?? 0;
+            long ledgerId = _lastLoadedLedgerId ?? AppState.Instance.SelectedLedger?.LedgerId ?? 0;
+            return new DataRepository().GetJournalLineAttributes(cubeId, ledgerId);
+        }
+
         public ObservableCollection<SavedBalanceConfig> SavedConfigurations { get; set; } = new();
 
         private SavedBalanceConfig? _selectedSavedConfig;
@@ -1264,6 +1333,8 @@ namespace GLSense.Addin.Core.ViewModels
                     AccountAssignmentField.ComboValue = null;
                     AccountAssignmentField.RefValue = null;
 
+                    ClearJournalLineAttributes();
+                    IsJournalParametersExpanded = false;
                 }
                 catch (Exception ex)
                 {
@@ -1295,6 +1366,7 @@ namespace GLSense.Addin.Core.ViewModels
             await ProcessActualFlagAndBudgetEncumbrance(FuncArgs, FuncValues);
             await ProcessJls(FuncArgs, FuncValues); //Process Journal Sources and Categories
             await ProcessAccountAssignments(FuncArgs, FuncValues);
+            await ProcessJournalLineAttributes(FuncArgs);
 
             // Same class of bug as ApplyDefaultSelections/RefreshAllFields (see
             // LoadConfiguratorAsync/LoadDataAsync above): UpdateParameterSummary does a direct
@@ -1302,7 +1374,11 @@ namespace GLSense.Addin.Core.ViewModels
             // wraps itself in _dispatcher.InvokeAsync - this trailing bare call was the one
             // gap, confirmed by a logged VerifyAccess() InvalidOperationException on the
             // FinalWorkingCode port of this same reload pipeline.
-            await _dispatcher.InvokeAsync(() => UpdateParameterSummary());
+            await _dispatcher.InvokeAsync(() =>
+            {
+                UpdateParameterSummary();
+                IsJournalParametersExpanded = HasJournalParameters();
+            });
             ServiceLocator.Logger?.LogDebug("GLConfiguratorViewModel.ApplyFormulaParamsAsync: completed parsing formula params.");
         }
 
@@ -2183,6 +2259,26 @@ namespace GLSense.Addin.Core.ViewModels
                     AccountAssignmentField.ComboValue = finalResult;
                 });
             }
+        }
+
+        // OISR-23074: the filter is the argument after the segments, read as written (its quotes tell a value from a
+        // reference): index 12 when the segments are one account reference, otherwise 11 + segment count.
+        private async Task ProcessJournalLineAttributes(List<string> FuncArgs)
+        {
+            string arg11 = GetFormulaTextAt(FuncArgs, 11);
+            bool oneAccountReference = ExcelRangeHelper.IsRealRange(arg11) && (AccountAssignmentField.ComboValue?.ToString() ?? "").Contains(";");
+            int index = oneAccountReference ? 12 : 11 + (ConfiguratorSegments?.Count ?? 0);
+            string raw = FuncArgs != null && index < FuncArgs.Count ? FuncArgs[index] : string.Empty;
+
+            JournalLineAttributeFilter.FromFormulaArgument(raw, out string text, out string wholeRef);
+            if (!JournalLineAttributeFilter.IsFilter(text))
+                text = string.Empty; // not a filter (e.g. a hand-written formula with an extra segment argument)
+            ServiceLocator.Logger?.LogDebug($"GLConfiguratorViewModel.ProcessJournalLineAttributes: index={index}, raw={raw}, text={text}, ref={wholeRef}");
+            await _dispatcher.InvokeAsync(() =>
+            {
+                JournalLineAttributeRef = wholeRef;
+                JournalLineAttributeText = text;
+            });
         }
 
         private static string GetFormulaTextAt(IReadOnlyList<string> values, int index)
@@ -3344,6 +3440,8 @@ namespace GLSense.Addin.Core.ViewModels
             AddConditionalBudgetEncumbrance(values);
             values["Journal Source"] = GetFieldValue(JournalSourceField);
             values["Journal Category"] = GetFieldValue(JournalCategoryField);
+            if (!string.IsNullOrWhiteSpace(JournalLineAttributeRef) || !string.IsNullOrWhiteSpace(JournalLineAttributeText))
+                values["Journal Line Attributes"] = JournalLineAttributeFilter.ToFormulaArgument(JournalLineAttributeText, JournalLineAttributeRef);
 
             // Conditional fields
             AddAccountSegments(values);
@@ -3816,8 +3914,18 @@ namespace GLSense.Addin.Core.ViewModels
                     return;
                 }
 
+                // OISR-23074: the last argument carries the journal line attribute filter (was always "").
+                string? jlaError = ValidateJournalLineAttributes();
+                if (jlaError != null)
+                {
+                    IsJournalParametersExpanded = true; // show the row the warning is about
+                    ShowWarningAction?.Invoke(jlaError);
+                    return;
+                }
+                string jlaArg = JournalLineAttributeFilter.ToFormulaArgument(JournalLineAttributeText, JournalLineAttributeRef);
+
                 //--- Step 9: Construct and write formula
-                var finalFormula = "=@" + "GLSense_GetBalance(" + string.Join(",", formulaArgs) + ",\"\")";
+                var finalFormula = "=@" + "GLSense_GetBalance(" + string.Join(",", formulaArgs) + "," + jlaArg + ")";
                 ServiceLocator.Logger?.LogDebug($"WriteFormulaToCell: writing formula to {targetAddress}: {finalFormula}");
                 try
                 {
@@ -3838,6 +3946,22 @@ namespace GLSense.Addin.Core.ViewModels
             {
                 ServiceLocator.Logger?.LogException(ex, "Failed to write formula to excel cell.");
             }
+        }
+
+        // null when the filter text is valid (or empty / given by a whole-filter reference), else the message to show.
+        private string? ValidateJournalLineAttributes()
+        {
+            if (!string.IsNullOrWhiteSpace(JournalLineAttributeRef) || string.IsNullOrWhiteSpace(JournalLineAttributeText))
+                return null;
+
+            var conditions = JournalLineAttributeFilter.Parse(JournalLineAttributeText, out string error);
+            if (conditions == null)
+                return error;
+
+            var withQuote = conditions.FirstOrDefault(c => c.Value.Contains("\""));
+            return withQuote.Value != null
+                ? $"The value of ATTRIBUTE{withQuote.Key} cannot contain | or a double quote."
+                : null;
         }
 
         private List<string> BuildFormulaArguments()

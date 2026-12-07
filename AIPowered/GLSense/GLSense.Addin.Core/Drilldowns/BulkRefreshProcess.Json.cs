@@ -127,7 +127,11 @@ namespace GLSense.Addin.Core.Drilldowns
                         {
                             dto.excelSheet = "GLSENSE_JSON";
                             // Adaptive memory keys on inputFormula and fails without it; the resolved call text is unique per key.
-                            dto.inputFormula = "=" + GetBalanceName + "(" + string.Join(",", stringArgs.Select(a => "\"" + a.Trim() + "\"")) + ")";
+                            // OISR-23074: a filtered balance already has inputFormula with the filter as the last argument
+                            // (the server reads the filter only from there); padding all 31 args would bury it.
+                            dto.inputFormula = dto.inputFormula != null
+                                ? "=" + dto.inputFormula
+                                : "=" + GetBalanceName + "(" + string.Join(",", stringArgs.Select(a => "\"" + a.Trim() + "\"")) + ")";
                             dtos.Add(dto);
                             dtoSheet.Add(uniqueSheet[u]);
                             dtoUnique.Add(u);
