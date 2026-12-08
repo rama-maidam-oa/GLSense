@@ -1622,3 +1622,26 @@ The last piece left out of parts 1-2. Ported from AIPowered 11.1.3 (its CLAUDE.m
   Verified: build; attributes window Ok flow on the built DLL (prefill, list picks, typed value -> the expected filter);
   configurator XAML loads with the expander and the `GLAccountsRef` row. The configurator itself needs Excel to construct,
   so its bindings were checked on the AIPowered copy only. Not run in Excel.
+
+## `Models\BalanceDtoModel.cs` / `Drilldowns\DD_BL.cs` (Balance drilldown on a combination-string formula sent no segments; account lookup crashed, OISR-22982)
+
+- **QA (08-Dec):** Balance drilldown failed on formulas whose segments are one combination string (`;;~118,1000;;`).
+  Not special-character related: in the VM every `;;...;;` formula failed, plain `;;1000,1100;;` too.
+- **Cause 1:** drilldown passes the 13 formula arguments (refresh pads to 32). `ProcessSegmentsBasedOnFirstValue`
+  read `Math.Min(segment count, argument count)` pieces of the combination string - 2 here, both empty - so the
+  request had no `segments` and the server answered HTTP 500.
+- **Fix 1:** a combination string carries every segment in one argument; it is read for all segments.
+- **Cause 2:** `ExtractAccountValue` indexed `funcValues[11 + accountIndex]` without a bound check: a formula with
+  fewer segment arguments than the account's position (`1000|1110` in argument 12) threw ArgumentOutOfRange.
+- **Fix 2:** returns empty when the slot isn't there; the title skips an empty account.
+- **Verified:** VM (Excel, QA's workbook, cube "102 EBS to Blaze"): `;;1000,1100,1110,1400;;`, `;;~118,1000;;`,
+  `;;11$9,1000;;`, `;;!@#2,1000;;`, QA's F12 drill down (HTTP 200, 133-row drilldown sheet);
+  `1000|1110` / `~118|1110` no longer crash (HTTP 200, "No Balance drilldown exists").
+- **Same-issue sweep:** `CreateFromXllParameters` is also used by the UDF path (padded arguments, not affected).
+  AIPowered 11.1.3 had both bugs (its CLAUDE.md 152). XLEdge has no such code.
+- **Also on 11.1.3 (`Drilldowns\BulkRefreshProcess.Json.cs`):** a balance with no segment values (blank account
+  argument) made the server reject the whole sheet's refresh (HTTP 400 "balSegments is null"). Such a balance is now
+  left out of the request and logged ("has no segment values - not sent"); its cell shows "Click Refresh...".
+  11.1.1/11.1.2 don't have this refresh path.
+  VM: the sheet refresh then succeeds (HTTP 200) and the blank cell shows "Click Refresh...".
+- **Status: FinalWorkingCode `11.1.1`/`11.1.2`/`11.1.3`.** Build-verified, VM-verified.

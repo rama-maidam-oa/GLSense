@@ -125,6 +125,13 @@ namespace GLSense.Addin.Core.Drilldowns
                     {
                         if (BalanceDto.CreateFromXllParameters("J" + u.ToString(CultureInfo.InvariantCulture), stringArgs) is Balances dto)
                         {
+                            // No segment values (e.g. a blank account argument): the server rejects the whole sheet's request
+                            // for one such balance (HTTP 400 "balSegments is null"), so leave this one out - it shows "Click Refresh...".
+                            if (dto.segments == null)
+                            {
+                                if (dtoFailures++ < 5) LogWarn($"RefreshPerf: balance on '{uniqueSheet[u]}' has no segment values - not sent: {string.Join(",", stringArgs)}");
+                                continue;
+                            }
                             dto.excelSheet = "GLSENSE_JSON";
                             // Adaptive memory keys on inputFormula and fails without it; the resolved call text is unique per key.
                             // OISR-23074: a filtered balance already has inputFormula with the filter as the last argument

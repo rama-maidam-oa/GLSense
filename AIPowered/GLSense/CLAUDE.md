@@ -9448,3 +9448,24 @@ one ran started another that overwrote them.
 - **Same-issue sweep:** only these two windows style `DataGridCell` padding in AIPowered; the picker was already right.
   XLEdge's Version History window is not in this repo and was not checked.
 - This is in GLSense.dll (not Addin.Core), so it ships with the MSI, not a core-only update.
+
+## 152. Balance drilldown on combination-string formulas; blank account failed the sheet refresh (OISR-22982 QA follow-up, 08-Dec-2026, branch `11.1.3`)
+
+- **QA (08-Dec):** Balance drilldown failed on formulas whose segments are one combination string (`;;~118,1000;;`).
+  Not special-character related: in the VM every `;;...;;` formula failed, plain `;;1000,1100;;` too (HTTP 500).
+- **Cause 1 (`Models\BalanceDtoModel.cs`):** drilldown passes the 13 formula arguments (refresh pads to 32).
+  `ProcessSegmentsBasedOnFirstValue` read `Math.Min(segment count, argument count)` pieces of the combination string -
+  2 here, both empty - so the request had no `segments`. Fix: a combination string is read for all segments.
+- **Cause 2 (`Drilldowns\DD_BL.cs`):** `ExtractAccountValue` indexed `funcValues[11 + accountIndex]` unchecked; a formula
+  with fewer segment arguments than the account's position (`1000|1110`) threw ArgumentOutOfRange. Fix: empty when the
+  slot isn't there; the title skips an empty account. `FetchDrilldownDataAsync` now logs the request body (debug).
+- **Cause 3 (`Drilldowns\BulkRefreshProcess.Json.cs`):** a balance with no segment values (blank account argument) made
+  the server reject the whole sheet's refresh (HTTP 400 "balSegments is null"). Fix: such a balance is left out of the
+  request and logged ("has no segment values - not sent"); its cell shows "Click Refresh...".
+- **Verified (VM, QA's workbook, cube "102 EBS to Blaze"):** `;;1000,1100,1110,1400;;`, `;;~118,1000;;`, `;;11$9,1000;;`,
+  `;;!@#2,1000;;` and QA's F12 drill down (HTTP 200, 133-row sheet); `1000|1110` / `~118|1110` no longer crash ("No
+  Balance drilldown exists"); with a blank-account formula on the sheet, the refresh succeeds and that cell shows
+  "Click Refresh...". Test: ExcelSmoke `Tests\OISR-22982.ps1`.
+- **Same-issue sweep:** `CreateFromXllParameters` is also used by `UdfDispatcher` (padded arguments) and `DataRepository`
+  - not affected. FinalWorkingCode 11.1.1/11.1.2/11.1.3 had causes 1-2 (fixed; 11.1.3 also cause 3, the others have no
+  JSON refresh). XLEdge has no such code.

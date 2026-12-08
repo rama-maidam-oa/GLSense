@@ -408,7 +408,8 @@ namespace GLSense.Addin.Core.Drilldowns
             {
                 string segments = funcValues[11];
                 string accountValue = ExtractAccountValue(segments, funcValues, accountIndex);
-                parts.Add(Account_Desc(accountValue));
+                if (!string.IsNullOrWhiteSpace(accountValue))
+                    parts.Add(Account_Desc(accountValue));
             }
 
             return string.Join(", ", parts);
@@ -419,9 +420,10 @@ namespace GLSense.Addin.Core.Drilldowns
             if (segments.Contains(";"))
             {
                 var splits = segments.Split(';');
-                return splits[accountIndex].Trim().Replace("\"", "");
+                return accountIndex < splits.Length ? splits[accountIndex].Trim().Replace("\"", "") : string.Empty;
             }
-            return funcValues[11 + accountIndex];
+            // A formula can pass fewer segment arguments than the account's position (e.g. one value in a 13-argument formula).
+            return 11 + accountIndex < funcValues.Count ? funcValues[11 + accountIndex] : string.Empty;
         }
 
         private static string BuildApiUrl(DrilldownInfo info, string ddType)
@@ -446,6 +448,7 @@ namespace GLSense.Addin.Core.Drilldowns
 
             _ = Win.Dispatcher.InvokeAsync(() => Win.SetProcessMessage("Sending request to server..."));
             ServiceLocator.Logger?.LogDebug($"DrilldownBl.FetchDrilldownDataAsync: POST {apiUrl}");
+            ServiceLocator.Logger?.LogDebug($"DrilldownBl.FetchDrilldownDataAsync: request body: {httpPostBody}");
             var response = await ApiHelper.ServerAPI(apiUrl, "JSON", httpPostBody, "POST", Token);
             ServiceLocator.Logger?.LogDebug("DrilldownBl.FetchDrilldownDataAsync: response received from server.");
 

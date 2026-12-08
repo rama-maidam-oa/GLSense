@@ -565,7 +565,8 @@ namespace GLSense.Addin.Core.Models
 
             if (ShouldProcessAsCombinedSegments(firstSegValue))
             {
-                ProcessCombinedSegments(firstSegValue, distinctAppCols, segmentValues, segments, segmentsToProcess);
+                // A combination string carries every segment in one argument, so the argument count doesn't limit it.
+                ProcessCombinedSegments(firstSegValue, distinctAppCols, segmentValues, segments, distinctAppCols.Count);
             }
             else
             {
