@@ -1,4 +1,4 @@
-OISR-22982: Balance drilldown works on formulas with all segments in one argument, and a balance with a blank account no longer fails the sheet refresh; OISR-23074: Balances can be limited to journal lines with chosen journal line attribute values (Journal Line Attributes field and a Journal Parameters section in the Balance Configurator); OISR-22872: Version History values line up under their column headers
+OISR-22982: Balance drilldown works on formulas with all segments in one argument, and a balance with a blank account no longer fails the sheet refresh
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
