@@ -1838,20 +1838,27 @@ namespace GLSense
         {
             try
             {
-                AppState.Instance.SingleRefresh = true;
                 foreach (Excel.Range cell in formulaCells)
                 {
                     token.ThrowIfCancellationRequested();
                     await MessageWaitWindowAsync(win, $"Refreshing range {cell.Address}.");
                     await Task.Yield();
-                    cell.Dirty();
-                    cell.Calculate();
+                    // Server fetch only for this cell's own calculation; the UDF reads the flag synchronously.
+                    AppState.Instance.ForceServerBalance = true;
+                    try
+                    {
+                        cell.Dirty();
+                        cell.Calculate();
+                    }
+                    finally
+                    {
+                        AppState.Instance.ForceServerBalance = false;
+                    }
                 }
                 await MessageWaitWindowAsync(win, "Completed refreshing the range.");
             }
             catch (Exception ex)
             {
-                AppState.Instance.SingleRefresh = false;
                 LogUtility.LogException(ex);
             }
         }

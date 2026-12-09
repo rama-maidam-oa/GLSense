@@ -99,8 +99,6 @@ namespace GLSense
             private static readonly string GLClicktoRefresh = "Click Refresh...";
             private static readonly string GLDateFormat = "dd-MM-yyyy";
 
-            private static string? XLLR1C1;
-
             //GLSense Custom excel functions helper methods
 
             // Custom attribute to define Excel function parameters
@@ -709,11 +707,12 @@ namespace GLSense
             }
             private static async Task<object> ExecuteSingleRefreshAsync(
                 string formulaCompressed,
-                List<string> balanceParameters)
+                List<string> balanceParameters,
+                string? callerR1C1)
             {
                 try
                 {
-                    var balanceDto = BalanceDto.CreateFromXllParameters(XLLR1C1, balanceParameters);
+                    var balanceDto = BalanceDto.CreateFromXllParameters(callerR1C1, balanceParameters);
                     string jsonPayload = JsonSerializer.Serialize(balanceDto, JsonGlobals.Options);
                     string apiUrl = $"{AppState.Instance.LoginUrl}{AppConstants.RestSecure}balance?cubeId={AppState.Instance.SelectedCube.CubeId}";
 
@@ -729,25 +728,44 @@ namespace GLSense
                     return GLClicktoRefresh;
                 }
             }
-            private static void GetCellCallerAddress()
+            private static string? GetCellCallerAddress()
             {
                 try
                 {
                     if (Module.CallWorksheetFunction(AddinExpress.MSO.ADXExcelWorksheetFunction.Caller) is not AddinExpress.MSO.ADXExcelRef caller)
                     {
                         LogUtility.LogWarn("GetCellCallerAddress: Caller returned null");
-                        return;
+                        return null;
                     }
 
                     int rowFirst = caller.RowFirst + 1;
                     int columnFirst = caller.ColumnFirst + 1;
 
-                    XLLR1C1 = "R" + rowFirst.ToString() + "C" + columnFirst.ToString();
+                    return "R" + rowFirst.ToString() + "C" + columnFirst.ToString();
                 }
                 catch (Exception ex)
                 {
                     LogUtility.LogException(ex);
+                    return null;
                 }
+            }
+
+            // Numbers → double for Excel; null → #NULL text; anything else as is.
+            private static object ToBalanceResult(object rawResult)
+            {
+                object finalResult = rawResult switch
+                {
+                    double d => d,
+                    decimal m => (double)m,
+                    int i => (double)i,
+                    long l => (double)l,
+                    float f => (double)f,
+                    null => ADXExcelError.xlErrorNull.ToString(),
+                    _ => rawResult
+                };
+
+                LogUtility.LogDebug($"GLSense_GetBalance result: {finalResult}");
+                return finalResult;
             }
             private static object GetResultValue(object obj)
             {
@@ -2232,51 +2250,34 @@ namespace GLSense
                         return;
                     }
 
-                    GetCellCallerAddress();
+                    // Decide the mode now, on Excel's calculation thread, not inside the background task:
+                    // the flags are scoped to the calculation that set them (OISR-23100).
+                    // Sheet/Book refresh → batch; Range refresh / Configurator insert → server; anything else → cache.
+                    bool batchCalc = AppState.Instance.StartBatchCalc;
+                    bool serverFetch = !batchCalc && AppState.Instance.ForceServerBalance;
 
+                    if (!batchCalc && !serverFetch)
+                    {
+                        // Plain recalculation: answer from the cache right away, nothing left pending for Excel to cancel.
+                        asyncCallObject.ReturnResult(ToBalanceResult(HandleCachedResult(formulaCompressed)));
+                        return;
+                    }
+
+                    string? callerR1C1 = serverFetch ? GetCellCallerAddress() : null;
                     List<string> balanceParameters = GetBalanceParameters(parameters);
 
                     // ────────────────────────────────────────────────
-                    // Potentially slow part (cache miss → API) → background
+                    // Potentially slow part (API / batch) → background
                     // ────────────────────────────────────────────────
                     Task.Run(async () =>
                     {
                         try
                         {
-                            object rawResult;
+                            object rawResult = serverFetch
+                                ? await ExecuteSingleRefreshAsync(formulaCompressed, balanceParameters, callerR1C1)
+                                : HandleBatchCalculation(formulaCompressed);
 
-                            if (AppState.Instance.SingleRefresh && !AppState.Instance.StartBatchCalc)
-                            {
-                                // Await the async version
-                                rawResult = await ExecuteSingleRefreshAsync(formulaCompressed, balanceParameters);
-                            }
-                            else if (AppState.Instance.StartBatchCalc)
-                            {
-                                // Assuming batch is sync and reasonably fast
-                                // If batch is also long-running → make it async too
-                                rawResult = HandleBatchCalculation(formulaCompressed);
-                            }
-                            else
-                            {
-                                // Cache read – usually very fast
-                                rawResult = HandleCachedResult(formulaCompressed);
-                            }
-
-                            // Your number → double conversion logic
-                            object finalResult = rawResult switch
-                            {
-                                double d => d,
-                                decimal m => (double)m,
-                                int i => (double)i,
-                                long l => (double)l,
-                                float f => (double)f,
-                                null => ADXExcelError.xlErrorNull.ToString(),
-                                string s when s.StartsWith("#Err:") => s,
-                                _ => rawResult ?? GLClicktoRefresh
-                            };
-
-                            LogUtility.LogDebug($"GLSense_GetBalance result: {finalResult}");
-                            asyncCallObject.ReturnResult(finalResult);
+                            asyncCallObject.ReturnResult(ToBalanceResult(rawResult));
                         }
                         catch (Exception ex)
                         {

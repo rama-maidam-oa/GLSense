@@ -3203,6 +3203,8 @@ namespace GLSense.ViewModels
 
                 //--- Step 9: Construct and write formula
                 var finalFormula = "=@" + "GLSense_GetBalance(" + string.Join(",", formulaArgs) + ",\"\")";
+                // Live Calc applies only here: writing the formula calculates the cell, which then fetches from the server.
+                AppState.Instance.ForceServerBalance = AppState.Instance.SingleRefresh;
                 try
                 {
                     rng.Formula = finalFormula;
@@ -3213,6 +3215,10 @@ namespace GLSense.ViewModels
                     ShowWarningAction?.Invoke("Failed to write formula to the specified cell.");
                     LogUtility.LogException(ex, $"GLConfiguratorViewModel.WriteFormulaToCell: failed to set formula on Excel range. Formula : {finalFormula}");
                     return;
+                }
+                finally
+                {
+                    AppState.Instance.ForceServerBalance = false;
                 }
                 rng.EntireColumn.ColumnWidth = 20;
                 rng.HorizontalAlignment = Microsoft.Office.Interop.Excel.XlHAlign.xlHAlignRight;

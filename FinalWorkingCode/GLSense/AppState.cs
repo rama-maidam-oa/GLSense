@@ -86,7 +86,11 @@ namespace GLSense
         public bool ResetFormulas { get; set; }
         public bool StartBatchCalc { get; set; }
         public bool SnapshotJob { get; set; }
+        // Ribbon "Calculate Now" (Live Calc) state; only the Balance Configurator's insert honours it (OISR-23100).
         public bool SingleRefresh { get; set; }
+        // True only while GLSense itself calculates cells that must fetch from the server (Range refresh,
+        // Configurator insert with Live Calc on). Any other recalculation reads the cache.
+        public bool ForceServerBalance { get; set; }
 
         // UI & configuration
         public string DefaultSegment { get; set; }
