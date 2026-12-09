@@ -496,9 +496,7 @@ namespace GLSense.Helpers
         {
             try
             {
-                var markerCell = sheet.Range[AppConstants.DrilldownSheetMarkerCellAddress];
-                var value = markerCell?.Value2 ?? markerCell?.Value;
-                return value?.ToString().Trim().ToUpper() ?? string.Empty;
+                return DrilldownHelpers.ReadSheetMarker(sheet).Trim().ToUpper();
             }
             catch (Exception ex)
             {

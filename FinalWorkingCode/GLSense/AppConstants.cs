@@ -24,11 +24,13 @@ namespace GLSense
         public const string Records = "records";
         public const string WebSecure = "/web/secure/";
         public const string RestSecure = "/rest/secure/finance/";
-        public const string DrilldownSheetMarkerCellAddress = "XEZ5";
+        public const string DrilldownSheetMarkerCellAddress = "G1";
+        // Drilldown sheets saved by older builds keep the marker here (OISR-23106); read-only fallback.
+        public const string LegacyDrilldownSheetMarkerCellAddress = "XEZ5";
 
         // Default version info (can be overridden at runtime if needed)
         public const string DefaultVersion = "11.1.1";
-        public const string DefaultCommitDate = "08-Dec-2026";
+        public const string DefaultCommitDate = "09-Dec-2026";
 
         // Default values
         public const int DefaultSegmentPickedIndex = -1;
