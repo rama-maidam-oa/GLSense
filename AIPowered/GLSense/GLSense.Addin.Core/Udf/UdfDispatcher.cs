@@ -1787,6 +1787,20 @@ namespace GLSense.Addin.Core.Udf
             return FormulaCacheString(parameters);
         }
 
+        // Takes one pending server fetch for this cell + formula (see HandleGetBalance), if there is one.
+        private static bool TakePendingServerFetch(string key)
+        {
+            var pending = AppState.Instance.PendingServerFetches;
+            while (pending.TryGetValue(key, out int n))
+            {
+                bool taken = n <= 1
+                    ? ((ICollection<KeyValuePair<string, int>>)pending).Remove(new KeyValuePair<string, int>(key, n))
+                    : pending.TryUpdate(key, n - 1, n);
+                if (taken) return true;
+            }
+            return false;
+        }
+
         private static object HandleGetBalance(object[] args)
         {
             // Old monolith's short-circuit: checked BEFORE building/validating parameters.
@@ -1821,9 +1835,17 @@ namespace GLSense.Addin.Core.Udf
 
                 object rawResult;
                 string path;
-                if (AppState.Instance.SingleRefresh && !AppState.Instance.StartBatchCalc)
+                // OISR-23100: server only for GLSense's own calculation of the cell (Range refresh, Balance Configurator
+                // OK with Live Calc), decided on Excel's thread while ForceServerBalance is set. The host repeats the call
+                // on a background thread after the flag is reset, so that call takes the pending entry instead.
+                string pendingKey = xllR1C1 + "|" + formulaCompressed;
+                if (_onExcelThread && !AppState.Instance.StartBatchCalc && AppState.Instance.ForceServerBalance)
                 {
-                    if (_onExcelThread) return UdfSentinels.NeedsServerCall; // never block Excel on the server
+                    AppState.Instance.PendingServerFetches.AddOrUpdate(pendingKey, 1, (_, n) => n + 1);
+                    return UdfSentinels.NeedsServerCall; // never block Excel on the server
+                }
+                if (!_onExcelThread && TakePendingServerFetch(pendingKey))
+                {
                     path = "single refresh";
                     rawResult = ExecuteSingleRefreshAsync(formulaCompressed, balanceParameters, xllR1C1).GetAwaiter().GetResult();
                 }

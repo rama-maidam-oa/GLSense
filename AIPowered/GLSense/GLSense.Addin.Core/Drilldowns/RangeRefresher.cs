@@ -129,24 +129,29 @@ namespace GLSense.Addin.Core.Drilldowns
         {
             try
             {
-                // NOTE: matches the original exactly - SingleRefresh is intentionally only
-                // reset to false in the catch block below (not in a finally), same as
-                // GLSense\AddinModule.cs's RefreshFormulaCells. Not "fixed" here per the
-                // porting rule to preserve logic exactly and only re-point plumbing.
-                AppState.Instance.SingleRefresh = true;
+                // OISR-23100: this used to set AppState.SingleRefresh (the ribbon's Live Calc) and only reset it on an
+                // exception, so after a Range refresh every recalculation went to the server. Now the server fetch is
+                // scoped to each cell's own calculation; the UDF reads the flag on Excel's thread.
                 foreach (Excel.Range cell in formulaCells)
                 {
                     token.ThrowIfCancellationRequested();
                     await MessageWaitWindowAsync(win, $"Refreshing range {cell.Address}.");
                     await Task.Yield();
-                    cell.Dirty();
-                    cell.Calculate();
+                    AppState.Instance.ForceServerBalance = true;
+                    try
+                    {
+                        cell.Dirty();
+                        cell.Calculate();
+                    }
+                    finally
+                    {
+                        AppState.Instance.ForceServerBalance = false;
+                    }
                 }
                 await MessageWaitWindowAsync(win, "Completed refreshing the range.");
             }
             catch (Exception ex)
             {
-                AppState.Instance.SingleRefresh = false;
                 ServiceLocator.Logger?.LogException(ex);
             }
         }

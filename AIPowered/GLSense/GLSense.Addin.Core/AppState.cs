@@ -8,6 +8,7 @@
 using GLSense.Addin.Core.Infrastructure;
 using GLSense.Addin.Core.Models;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
 
@@ -63,11 +64,23 @@ namespace GLSense.Addin.Core
         public DataTable CalculatedBalances { get; set; }
 
         /// <summary>
-        /// Group F - set true for the duration of RibRefreshRange's single-selection
-        /// refresh (RangeRefresher), mirroring the old monolith's
-        /// AppState.Instance.SingleRefresh flag.
+        /// Ribbon "Calculate Now" (Live Calc) state. Only the Balance Configurator's OK uses it (OISR-23100).
         /// </summary>
         public bool SingleRefresh { get; set; }
+
+        /// <summary>
+        /// True only while GLSense itself calculates cells that must fetch from the server: each cell of a Range
+        /// refresh, and the Balance Configurator's formula write when Live Calc is ticked (OISR-23100). Any other
+        /// recalculation reads the cache.
+        /// </summary>
+        public bool ForceServerBalance { get; set; }
+
+        /// <summary>
+        /// GetBalance calls that asked for a server fetch on Excel's thread (ForceServerBalance on), keyed by cell +
+        /// formula, with a count. The host repeats each one on a background thread, which takes its entry here: by then
+        /// ForceServerBalance has been reset (OISR-23100).
+        /// </summary>
+        public ConcurrentDictionary<string, int> PendingServerFetches { get; } = new ConcurrentDictionary<string, int>();
 
         /// <summary>
         /// Group F - set true for the duration of RibClearSheet/RibClear's
@@ -214,6 +227,8 @@ namespace GLSense.Addin.Core
             CalculatedBalances = null;
             PreComputedBalances = null;
             SingleRefresh = false;
+            ForceServerBalance = false;
+            PendingServerFetches.Clear();
             ResetFormulas = false;
             SnapshotSuccess = false;
             StartBatchCalc = false;

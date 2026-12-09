@@ -9484,3 +9484,26 @@ one ran started another that overwrote them.
   the ribbon/double-click drilldown type is still recognised. Port the G1-then-XEZ5 read there with the next host change.
 - **Verified:** build. FinalWorkingCode 11.1.1 (identical logic) Excel-verified on QA's workbook: old `special_BL_G9`
   (`A1:XEZ15`) re-drilled -> `XEZ5` empty, hidden G1 marker, used range `A1:AD14`.
+
+## 154. #CALC! after changing a referenced cell; Live Calc only from the Balance Configurator (OISR-23100, 09-Dec-2026, branch `11.1.3`)
+
+- **Reported (Mortenson):** changing YTD to PTD in a referenced cell turned balance cells to `#CALC!`; after a Range
+  refresh some cells kept values, others showed `#CALC!`.
+- **Cause:** `RangeRefresher.RefreshFormulaCells` set `AppState.SingleRefresh` (the ribbon Live Calc flag) and only reset
+  it on an exception, so after any Range refresh every recalculation went to the server, one request per cell, with the
+  ribbon still showing Live Calc off. `UdfDispatcher.HandleGetBalance` also read the flag again on the host's background
+  repeat of the call, i.e. whatever value it had by then.
+- **Rule (developer):** Live Calc is honoured only when the Balance Configurator writes a formula. Excel recalculation,
+  Calculate Now and Sheet/Book/Range refresh never look at it. Sheet/Book -> batch; Range refresh -> server; Configurator
+  OK with Live Calc -> server; anything else -> cache, else "Click Refresh...".
+- **Fix (`GLSense.Addin.Core` only, DLL-only release):** new `AppState.ForceServerBalance`, set around each cell's
+  `Dirty()/Calculate()` in `RangeRefresher` and around `rng.Formula = ...` in `GLConfiguratorViewModel.WriteFormulaToCell`
+  (from `SingleRefresh`); both reset in `finally`. `RangeRefresher` no longer touches `SingleRefresh`. In `HandleGetBalance`
+  the decision is made on Excel's thread (host's `OnExcelThread` call): with `ForceServerBalance` on it records the
+  cell + formula in `AppState.PendingServerFetches` and returns `NeedsServerCall`; the host's background repeat goes to the
+  server only if it takes that entry (`TakePendingServerFetch`, counted), otherwise batch/cache as before.
+- **Same-issue sweep:** `SingleRefresh` is otherwise only set by `AddinEntry` ("SingleRefreshToggled") and reset on
+  logout. Other async UDFs (daily rate, account type, segment DFF) always call the server and don't use Live Calc.
+  FinalWorkingCode 11.1.1/11.1.2/11.1.3 fixed the same way (its fix log, OISR-23100).
+- **Verified:** build; pending-count logic by a small harness. FinalWorkingCode 11.1.1 VM run (576 cells): no `#CALC!`,
+  0 server calls on recalcs after a Range refresh and with Live Calc ticked. AIPowered not run in Excel.
