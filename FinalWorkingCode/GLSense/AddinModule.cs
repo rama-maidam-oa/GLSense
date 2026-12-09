@@ -955,9 +955,7 @@ namespace GLSense
         {
             try
             {
-                var markerCell = (Excel.Range)sheet.Range[AppConstants.DrilldownSheetMarkerCellAddress];
-                var value = markerCell?.Value2 ?? markerCell?.Value;
-                return value?.ToString() ?? string.Empty;
+                return DrilldownHelpers.ReadSheetMarker(sheet);
             }
             catch (Exception ex)
             {

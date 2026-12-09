@@ -26,7 +26,9 @@ namespace GLSense.Addin.Core
         // AppConstants.cs RestSecure (FinalWorkingCode). Used by SegmentSelectorViewModel.
         // HierarhyApiAsync to build the /rest/secure/finance/segment-hierarchy API URL.
         public const string RestSecure = "/rest/secure/finance/";
-        public const string DrilldownSheetMarkerCellAddress = "XEZ5";
+        public const string DrilldownSheetMarkerCellAddress = "G1";
+        // Drilldown sheets saved by older builds keep the marker here (OISR-23106); read-only fallback.
+        public const string LegacyDrilldownSheetMarkerCellAddress = "XEZ5";
 
         // Default values
         public const int DefaultSegmentPickedIndex = -1;

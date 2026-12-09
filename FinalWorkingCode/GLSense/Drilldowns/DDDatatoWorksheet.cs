@@ -284,6 +284,7 @@ namespace GLSense.Drilldowns
                 // Header block formatting (rows 1–3, up to the last column)
                 fr = ws.Range[ws.Cells[1, 1], ws.Cells[3, lastColumn]];
                 fr.Interior.Color = ColorTranslator.ToOle(Color.FromArgb(21, 96, 130));
+                HideWorksheetMarker(ws);
 
                 // A1: Title based on DDType
                 var a1 = ws.Range["A1"];
@@ -1573,9 +1574,7 @@ namespace GLSense.Drilldowns
         {
             try
             {
-                var markerCell = worksheet.Range[AppConstants.DrilldownSheetMarkerCellAddress];
-                var value = markerCell?.Value2 ?? markerCell?.Value;
-                return value?.ToString() ?? string.Empty;
+                return DrilldownHelpers.ReadSheetMarker(worksheet);
             }
             catch (Exception ex)
             {
@@ -1588,12 +1587,32 @@ namespace GLSense.Drilldowns
         {
             try
             {
+                // Sheets from older builds: drop the XEZ5 marker and let Excel shrink the used range (OISR-23106).
+                worksheet.Range[AppConstants.LegacyDrilldownSheetMarkerCellAddress].Clear();
+                _ = worksheet.UsedRange.Address;
+
                 var markerCell = worksheet.Range[AppConstants.DrilldownSheetMarkerCellAddress];
                 markerCell.Value2 = sheetName;
+                HideWorksheetMarker(worksheet);
             }
             catch (Exception ex)
             {
                 LogUtility.LogException(ex, "Error storing drilldown worksheet marker.");
+            }
+        }
+
+        // Marker text in the cell's own fill colour (white when the cell has no fill) so it stays invisible.
+        private static void HideWorksheetMarker(Excel.Worksheet worksheet)
+        {
+            try
+            {
+                var markerCell = worksheet.Range[AppConstants.DrilldownSheetMarkerCellAddress];
+                bool noFill = Convert.ToInt32(markerCell.Interior.ColorIndex) == (int)Excel.XlColorIndex.xlColorIndexNone;
+                markerCell.Font.Color = noFill ? ColorTranslator.ToOle(Color.White) : markerCell.Interior.Color;
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, "Error hiding drilldown worksheet marker.");
             }
         }
         private object[,] PrepareDataArray(

@@ -1645,3 +1645,27 @@ The last piece left out of parts 1-2. Ported from AIPowered 11.1.3 (its CLAUDE.m
   11.1.1/11.1.2 don't have this refresh path.
   VM: the sheet refresh then succeeds (HTTP 200) and the blank cell shows "Click Refresh...".
 - **Status: FinalWorkingCode `11.1.1`/`11.1.2`/`11.1.3`.** Build-verified, VM-verified.
+
+## `Drilldowns\DDDatatoWorksheet.cs` / `Helpers\DrilldownHelpers.cs` (drilldown sheet used range out to column XEZ, OISR-23106)
+
+- **Reported:** a drilldown sheet with data up to column Z showed every column as in use, so the horizontal scroll bar
+  thumb was tiny and dragging it jumped thousands of columns.
+- **Cause:** the drilldown writes its sheet-name marker (used to recognise the sheet for Journal/Subledger drilldown and
+  the ribbon state) to `XEZ5` (`AppConstants.DrilldownSheetMarkerCellAddress`), column 16,380.
+- **Fix (developer's choice):** the marker is now in `G1`, in row 1's header band. Its font colour is set to the cell's
+  fill colour, or white when the cell has no fill (`HideWorksheetMarker`, called when the marker is written and again
+  after `FinalizeSheet` fills rows 1-3). The three readers (`DDDatatoWorksheet.GetWorksheetMarkerValue`,
+  `AddinModule.GetDrilldownSheetMarkerValue`, `RibbonStateHelper.GetSheetMarkerValue`) now share
+  `DrilldownHelpers.ReadSheetMarker`, which reads `G1` and falls back to `XEZ5`
+  (`AppConstants.LegacyDrilldownSheetMarkerCellAddress`) for sheets saved by older builds. Drilling into such a sheet
+  again (developer's requirement: existing files get fixed too) clears it (`ws.Cells.Clear()`, and
+  `StoreWorksheetMarker` clears `XEZ5` explicitly and reads `UsedRange` so Excel shrinks the used range), then
+  writes the marker to `G1`.
+- **Known effect:** a non-empty `G1` stops the `C1` timestamp from spilling past column F (only if C:F are narrow).
+- **Same-issue sweep:** no other far-away cell writes in this project (`XEZ`/`XFD` grep). AIPowered 11.1.3 has the same
+  `XEZ5` marker (`GLSense.Addin.Core\AppConstants.cs`, plus a copy in `GLSense\AddinModule.cs`), not changed here.
+  **Status: FinalWorkingCode `11.1.1`.** Build-verified. Excel-verified locally (`ExcelSmoke\Tests\OISR-23106.ps1`, QA02,
+  09-Dec-2026) on QA's OISR-22982 workbook, whose `special_BL_G9` was made by an older build (used range `A1:XEZ15`,
+  marker in `XEZ5`): Balances drilldown on `special!G9` reused that sheet, `XEZ5` emptied, G1 = sheet name with font =
+  fill colour, used range `A1:AD14` (table ends at AD). With the marker only in `XEZ5` and the sheet renamed, a second
+  drilldown still found the sheet through `XEZ5` (sheet count unchanged) and cleaned it the same way.

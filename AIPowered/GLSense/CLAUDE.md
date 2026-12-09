@@ -9469,3 +9469,18 @@ one ran started another that overwrote them.
 - **Same-issue sweep:** `CreateFromXllParameters` is also used by `UdfDispatcher` (padded arguments) and `DataRepository`
   - not affected. FinalWorkingCode 11.1.1/11.1.2/11.1.3 had causes 1-2 (fixed; 11.1.3 also cause 3, the others have no
   JSON refresh). XLEdge has no such code.
+
+## 153. Drilldown sheet used range ran out to column XEZ (OISR-23106, 09-Dec-2026, branch `11.1.3`)
+
+- **Reported:** a drilldown sheet with data up to column Z showed every column as in use (tiny horizontal scroll bar).
+- **Cause:** the sheet-name marker was written to `XEZ5` (`AppConstants.DrilldownSheetMarkerCellAddress`), column 16,380.
+- **Fix (`GLSense.Addin.Core` only, same as FinalWorkingCode):** the marker is now in `G1`
+  (`LegacyDrilldownSheetMarkerCellAddress` = `XEZ5` kept for reading). `DDDatatoWorksheet.StoreWorksheetMarker` clears
+  `XEZ5` and re-reads `UsedRange` (old sheets are cleaned when drilled into again), writes `G1`, and `HideWorksheetMarker`
+  sets G1's font to its fill colour (white without fill); `FinalizeSheet` re-applies it after the header band.
+  `GetWorksheetMarkerValue` reads `G1`, then `XEZ5`.
+- **Host left unchanged (DLL-only release):** `GLSense\AddinModule.GetDrilldownSheetMarkerValue` still reads `XEZ5`. It
+  is only a fallback after the A1 title ("Balances Drilldown" / "Journals Drilldown"), which GLSense always writes, so
+  the ribbon/double-click drilldown type is still recognised. Port the G1-then-XEZ5 read there with the next host change.
+- **Verified:** build. FinalWorkingCode 11.1.1 (identical logic) Excel-verified on QA's workbook: old `special_BL_G9`
+  (`A1:XEZ15`) re-drilled -> `XEZ5` empty, hidden G1 marker, used range `A1:AD14`.
