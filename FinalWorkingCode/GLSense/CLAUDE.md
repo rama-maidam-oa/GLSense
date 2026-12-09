@@ -1526,3 +1526,41 @@ there.**
   marker in `XEZ5`): Balances drilldown on `special!G9` reused that sheet, `XEZ5` emptied, G1 = sheet name with font =
   fill colour, used range `A1:AD14` (table ends at AD). With the marker only in `XEZ5` and the sheet renamed, a second
   drilldown still found the sheet through `XEZ5` (sheet count unchanged) and cleaned it the same way.
+
+## `GLSenseExcelFunctions.cs` / `AddinModule.cs` / `ViewModels\GLConfiguratorViewModel.cs` (#CALC! after changing a referenced cell; Live Calc only from the Balance Configurator, OISR-23100)
+
+- **Reported (Mortenson):** changing YTD to PTD in a referenced cell turned every balance cell to `#CALC!`; after a
+  Range refresh some cells kept their value and others showed `#CALC!`.
+- **Causes found:**
+  1. `RefreshFormulaCells` (Range refresh) set `AppState.SingleRefresh` (the ribbon "Calculate Now" / Live Calc flag)
+     to true and only reset it on an exception. After any successful Range refresh, every later recalculation sent one
+     balance request per cell, all at once, with the ribbon still showing Live Calc off.
+  2. `GLSense_GetBalance` decided cache / server / batch inside its `Task.Run`, so it read whichever flag value was set
+     by then, not the one of the calculation that called it. It also kept the caller address in a shared static
+     (`XLLR1C1`), which concurrent cells overwrote.
+  3. Even a plain cache read went through the async path, leaving the cell pending until the background task returned
+     the result. `#CALC!` is not produced by GLSense; the likely source is Excel abandoning pending async results when a
+     recalculation is cancelled or restarted (not proven).
+- **Rule (developer, 09-Dec-2026):** Live Calc is honoured only when the Balance Configurator inserts a formula. An
+  Excel-triggered recalculation, Calculate Now, and Sheet/Book/Range refresh never look at it. Order: Sheet/Book refresh
+  (batch) → Range refresh (server) → Configurator insert with Live Calc on (server) → otherwise cache, else
+  "Click Refresh...".
+- **Fix:** new `AppState.ForceServerBalance`, true only around GLSense's own calculation of the cell: each
+  `cell.Dirty(); cell.Calculate()` in `RefreshFormulaCells`, and the `rng.Formula = ...` write in
+  `GLConfiguratorViewModel.WriteFormulaToCell` (set from `SingleRefresh`, i.e. only when Live Calc is ticked). Both are
+  reset in `finally`. `RefreshFormulaCells` no longer touches `SingleRefresh`, which is now only the ribbon checkbox
+  state. `GLSense_GetBalance` reads `StartBatchCalc` / `ForceServerBalance` synchronously. A plain recalculation
+  returns the cached value or "Click Refresh..." directly (no `Task.Run`). The batch and server paths still run in the
+  background, with the caller address captured beforehand and passed to `ExecuteSingleRefreshAsync`. The result
+  conversion moved to `ToBalanceResult` (same mapping).
+- **Same-issue sweep:** `SingleRefresh` had no other readers. The other async UDFs (`GLSense_GetDailyRate`,
+  `GLSense_GetAccountType`, `GLSense_GetSegmentDFF`) always call the server and don't use Live Calc or the cache, so they were left as they
+  are. AIPowered 11.1.3 routes Live Calc through `OnRibbonAction("SingleRefreshToggled")` into its own core, not
+  changed here.
+  **Status: FinalWorkingCode `11.1.1`.** Build-verified. VM run (`ExcelSmoke\Tests\OISR-23100.ps1`, QA02, 576 cells,
+  09-Dec-2026): no `#CALC!` at any stage (quiet B1 changes, B1 changes with 12 grid clicks during the recalc, Range
+  refresh, Calculate Now, Live Calc ticked + recalc). Balance requests: exactly 600 = 576 (cache fill by Range refresh)
+  + 24 (S5 Range refresh); 0 for every recalculation, including after a Range refresh and with Live Calc ticked; no
+  ERROR lines. Uncached PTD shows "Click Refresh...", cached YTD shows the values. The `#CALC!` was never reproduced on
+  the VM before the fix either, so its removal is inferred, not proven. Sheet refresh not covered: the server rejects
+  this test sheet (`$G$40 ... comma separated values`, server-side). Configurator insert with Live Calc not covered.
