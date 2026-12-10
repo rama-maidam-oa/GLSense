@@ -33,6 +33,9 @@
 // infrastructure needed anywhere else in this project for task panes specifically.
 using GLSense.Addin.Core.Infrastructure;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -40,33 +43,62 @@ namespace GLSense.Addin.Core.Views
 {
     public static class ConfiguratorPaneHost
     {
-        private static Window _window;
-        private static GLBalanceConfigurator _content;
+        // OISR-23122: Add-in Express creates one task pane per Excel window (SDI), so one configurator per pane.
+        // A single shared window was re-parented into whichever pane embedded last, leaving the other pane blank.
+        private sealed class PaneContent
+        {
+            public Window Window;
+            public GLBalanceConfigurator Content;
+            public IntPtr Hwnd;
+            public double AppliedScale = 1.0;
+        }
+
+        private static readonly List<PaneContent> _panes = new List<PaneContent>();
         private static readonly object _lock = new object();
 
+        [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindow(IntPtr hWnd);
+        private const uint GA_ROOT = 2;
+
+        // Drops configurators whose pane was destroyed (workbook window closed: the child window goes with it).
+        private static void PruneDestroyed() => _panes.RemoveAll(p => p.Hwnd == IntPtr.Zero || !IsWindow(p.Hwnd));
+
+        /// <summary>The configurator embedded in the active Excel window's pane; else the newest one.</summary>
+        private static PaneContent GetActive()
+        {
+            lock (_lock)
+            {
+                PruneDestroyed();
+                if (_panes.Count == 0)
+                    return null;
+
+                IntPtr excel = ServiceLocator.ExcelHandle;
+                PaneContent match = _panes.FirstOrDefault(p => GetAncestor(p.Hwnd, GA_ROOT) == excel);
+                if (match != null)
+                    return match;
+
+                ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.GetActive: no configurator in Excel window {excel} (roots: {string.Join(", ", _panes.Select(p => GetAncestor(p.Hwnd, GA_ROOT)))}) - using the newest.");
+                return _panes[_panes.Count - 1];
+            }
+        }
+
         /// <summary>
-        /// Idempotent - if the content already exists (e.g. RibFSG toggled the pane
-        /// closed and reopened without a full Excel/AppDomain reload), returns the
-        /// existing handle rather than creating a second Window.
+        /// Called by each pane's HandleCreated (one pane per Excel window). Reuses a configurator that isn't
+        /// embedded in a live pane (e.g. RibFSG toggled the pane closed and reopened); otherwise creates a new
+        /// Window, so every Excel window's pane has its own.
         /// </summary>
         public static IntPtr CreateContent()
         {
             ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.CreateContent invoked");
             lock (_lock)
             {
-                if (_window != null)
+                PruneDestroyed();
+                PaneContent free = _panes.FirstOrDefault(p => GetParent(p.Hwnd) == IntPtr.Zero);
+                if (free != null)
                 {
-                    ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.CreateContent: existing window found, reusing handle");
-                    try
-                    {
-                        return new WindowInteropHelper(_window).Handle;
-                    }
-                    catch (Exception ex)
-                    {
-                        ServiceLocator.Logger?.LogException(ex, "ConfiguratorPaneHost.CreateContent: existing handle read failed, recreating");
-                        _window = null;
-                        _content = null;
-                    }
+                    ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.CreateContent: unembedded window found, reusing handle={free.Hwnd}");
+                    return free.Hwnd;
                 }
 
                 IntPtr handle = IntPtr.Zero;
@@ -75,12 +107,12 @@ namespace GLSense.Addin.Core.Views
                 {
                     try
                     {
-                        _content = new GLBalanceConfigurator();
-                        _content.OnCloseRequested += OnContentCloseRequested;
+                        var pane = new PaneContent { Content = new GLBalanceConfigurator() };
+                        pane.Content.OnCloseRequested += OnContentCloseRequested;
 
-                        _window = new Window
+                        pane.Window = new Window
                         {
-                            Content = _content,
+                            Content = pane.Content,
                             WindowStyle = WindowStyle.None,
                             ResizeMode = ResizeMode.NoResize,
                             ShowInTaskbar = false,
@@ -110,13 +142,14 @@ namespace GLSense.Addin.Core.Views
                         // of embedding recipe - it fully pumps the Window through Loaded/
                         // render initialization before the host reparents its HWND, unlike
                         // relying on WindowInteropHelper.EnsureHandle() alone.
-                        _window.Show();
+                        pane.Window.Show();
 
-                        _appliedContentScale = 1.0;
-                        _window.SizeChanged += (s, e) => SyncContentScale();
+                        pane.Window.SizeChanged += (s, e) => SyncContentScale(pane);
 
-                        handle = new WindowInteropHelper(_window).Handle;
-                        ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.CreateContent: new window created, handle={handle}");
+                        handle = new WindowInteropHelper(pane.Window).Handle;
+                        pane.Hwnd = handle;
+                        _panes.Add(pane);
+                        ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.CreateContent: new window created, handle={handle} (configurators: {_panes.Count})");
                     }
                     catch (Exception ex)
                     {
@@ -129,35 +162,30 @@ namespace GLSense.Addin.Core.Views
             }
         }
 
-        private static double _appliedContentScale = 1.0;
-
         // OISR-23017: this window keeps the DPI it was created with and, once re-parented as a child of the pane,
         // never gets WM_DPICHANGED - so after a display-scale change with Excel open the content was drawn at the
         // old scale (too small at 100->150, too big and cut off at 150->100). The pane resizes on a scale change
         // (MoveWindow -> SizeChanged here), so rescale the content by monitor DPI / the DPI WPF draws this window
         // at (1.0 = no transform when they agree). Its DPI awareness itself is left alone: SetParent between
         // windows of different awareness can fail.
-        private static void SyncContentScale()
+        private static void SyncContentScale(PaneContent pane)
         {
             try
             {
-                if (_window == null || _content == null)
-                    return;
-
-                IntPtr hwnd = new WindowInteropHelper(_window).Handle;
+                IntPtr hwnd = pane.Hwnd;
                 uint monitorDpi = Helpers.DpiAwarenessHelper.GetMonitorDpi(hwnd);
                 Helpers.DpiAwarenessHelper.LogIfDpiChanged(monitorDpi, "Balance Configurator pane");
 
-                double wpfDpi = System.Windows.Media.VisualTreeHelper.GetDpi(_window).PixelsPerInchX;
+                double wpfDpi = System.Windows.Media.VisualTreeHelper.GetDpi(pane.Window).PixelsPerInchX;
                 if (monitorDpi == 0 || wpfDpi <= 0)
                     return;
 
                 double scale = monitorDpi / wpfDpi;
-                if (Math.Abs(scale - _appliedContentScale) < 0.01)
+                if (Math.Abs(scale - pane.AppliedScale) < 0.01)
                     return;
 
-                _appliedContentScale = scale;
-                _content.LayoutTransform = Math.Abs(scale - 1.0) < 0.01
+                pane.AppliedScale = scale;
+                pane.Content.LayoutTransform = Math.Abs(scale - 1.0) < 0.01
                     ? System.Windows.Media.Transform.Identity
                     : new System.Windows.Media.ScaleTransform(scale, scale);
                 ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.SyncContentScale: content scale {scale:0.###} (monitor {monitorDpi} DPI, WPF {wpfDpi:0} DPI)");
@@ -185,7 +213,8 @@ namespace GLSense.Addin.Core.Views
         public static void Relaunch(bool showBusyOverlay = true)
         {
             ServiceLocator.Logger?.LogDebug($"ConfiguratorPaneHost.Relaunch invoked (showBusyOverlay={showBusyOverlay})");
-            if (_content == null)
+            var content = GetActive()?.Content;
+            if (content == null)
             {
                 ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.Relaunch: no existing content, nothing to relaunch");
                 return;
@@ -198,7 +227,7 @@ namespace GLSense.Addin.Core.Views
                     // Fire-and-forget: ReLoadConfigurator is async (network + UI work);
                     // this call is dispatched fire-and-forget from OnRibbonAction/host
                     // event handlers the same way every other Group C-G ribbon action is.
-                    _ = _content.ReLoadConfigurator(showBusyOverlay);
+                    _ = content.ReLoadConfigurator(showBusyOverlay);
                 });
             }
             catch (Exception ex)
@@ -211,7 +240,7 @@ namespace GLSense.Addin.Core.Views
         public static void ResetReference()
         {
             ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.ResetReference invoked");
-            if (_content == null)
+            if (GetActive() == null)
             {
                 ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.ResetReference: no existing content, nothing to reset");
                 return;
@@ -240,7 +269,8 @@ namespace GLSense.Addin.Core.Views
         /// </summary>
         public static bool HasSavedConfigurationSelected()
         {
-            if (_content == null)
+            var content = GetActive()?.Content;
+            if (content == null)
                 return false;
 
             bool result = false;
@@ -248,7 +278,7 @@ namespace GLSense.Addin.Core.Views
             {
                 Utilities.WpfAppManager.InvokeOnWpfThread(() =>
                 {
-                    result = _content.HasSavedConfigurationSelected;
+                    result = content.HasSavedConfigurationSelected;
                 });
             }
             catch (Exception ex)
@@ -268,28 +298,27 @@ namespace GLSense.Addin.Core.Views
             ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.Close invoked");
             lock (_lock)
             {
-                if (_window == null)
+                if (_panes.Count == 0)
                 {
                     ServiceLocator.Logger?.LogDebug("ConfiguratorPaneHost.Close: no existing window, nothing to close");
                     return;
                 }
 
-                try
+                var windowsToClose = _panes.Select(p => p.Window).ToList();
+                _panes.Clear();
+                foreach (var windowToClose in windowsToClose)
                 {
-                    var windowToClose = _window;
-                    Utilities.WpfAppManager.InvokeOnWpfThread(() =>
+                    try
                     {
-                        windowToClose.Close();
-                    });
-                }
-                catch (Exception ex)
-                {
-                    ServiceLocator.Logger?.LogException(ex, "ConfiguratorPaneHost.Close");
-                }
-                finally
-                {
-                    _window = null;
-                    _content = null;
+                        Utilities.WpfAppManager.InvokeOnWpfThread(() =>
+                        {
+                            windowToClose.Close();
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        ServiceLocator.Logger?.LogException(ex, "ConfiguratorPaneHost.Close");
+                    }
                 }
             }
         }

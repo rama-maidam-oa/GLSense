@@ -1909,6 +1909,10 @@ namespace GLSense.Addin.Core
                                 SyncRibbonSelectionWithAppState();
                             }
 
+                            // OISR-23122: the Reference box is shared by every window's configurator; point it at this
+                            // workbook's active cell so Insert writes here, not to the cell last selected elsewhere.
+                            Views.ConfiguratorPaneHost.ResetReference();
+
                             return true;
                         }
 

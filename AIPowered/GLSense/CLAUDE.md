@@ -9507,3 +9507,32 @@ one ran started another that overwrote them.
   FinalWorkingCode 11.1.1/11.1.2/11.1.3 fixed the same way (its fix log, OISR-23100).
 - **Verified:** build; pending-count logic by a small harness. FinalWorkingCode 11.1.1 VM run (576 cells): no `#CALC!`,
   0 server calls on recalcs after a Range refresh and with Live Calc ticked. AIPowered not run in Excel.
+
+## 155. Balance Configurator blank in the second workbook's window (OISR-23122, 10-Dec-2026, branch `11.1.3`)
+
+- **Reported (QA02, 11.1.3-SNAPSHOT-54):** Balance Configurator open in one workbook, then opened in a second workbook:
+  one of the two panes showed a blank white area.
+- **Cause:** Excel (SDI) gets one `GLConfiguratorPane` per window, but `ConfiguratorPaneHost` kept one configurator
+  window per process. The second pane's `HandleCreated` got the same handle (QA log: `CreateContent: existing window
+  found, reusing handle`) and `EmbedContent` re-parented it into the second pane, leaving the first one empty.
+  FinalWorkingCode creates a `GLBalanceConfigurator` per pane, so it never had this.
+- **Fix (`Views\ConfiguratorPaneHost.cs` only, DLL-only release):** a list of configurators (window, content, handle,
+  DPI scale). `CreateContent` reuses only one not embedded in a live pane (`GetParent` = 0), otherwise creates a new one.
+  `Relaunch` / `ResetReference` / `HasSavedConfigurationSelected` act on the one whose pane is in the active Excel
+  window (`GetAncestor(GA_ROOT)` = live `ServiceLocator.ExcelHandle`), falling back to the newest with a debug line.
+  Destroyed windows (workbook window closed) are dropped; `Close` closes all. `SyncContentScale` is per configurator.
+- **Reference box (developer follow-up):** `GlobalStateViewModel.ReferenceText` is one value for every pane, so after
+  switching workbooks it still showed the cell selected in the other workbook (and Insert would write there).
+  `AddinEntry.OnExcelEvent("WorkbookActivate")` now calls `ConfiguratorPaneHost.ResetReference()` (no-op without a
+  configurator), so the Reference follows the active workbook's active cell. Verified: A1 in workbook 1, B1 in
+  workbook 2, back to workbook 1 -> Reference `'Sheet1'!$A$1`. Not covered: two windows of the same workbook
+  (New Window) - the host doesn't forward WindowActivate.
+- **Same-issue sweep (pattern: one embedded content window shared by per-window task panes):** XLEdge 11.1.3 already
+  creates content per pane (`CreateTaskPaneContent(key)`); FinalWorkingCode one control per pane. Other
+  `ConfiguratorPaneHost` statics (`ResetCellReference`, `GlobalStateViewModel`) checked - shared state, see above.
+- **Verified (local, hot reload via Reload > Offline of v11.1.3_2026-12-10T17-11-12, QA02, cube 102 EBS to Blaze,
+  `ExcelSmoke\Tests\OISR-23122.ps1`):** two new workbooks, Balance opened in each: log `configurators: 2`, both panes
+  show the configurator (screenshots), also after switching back. Selecting a GetBalance cell in workbook 2 reloaded
+  only workbook 2's pane (YTD / Jan-08 / 1000); workbook 1's kept its defaults. No errors, no fallback lines.
+  The script's UIA presence check reports False (the re-parented window isn't in the workbook window's UIA tree);
+  judge by screenshots.

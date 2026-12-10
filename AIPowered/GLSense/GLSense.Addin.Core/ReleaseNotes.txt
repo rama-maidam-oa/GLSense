@@ -1,4 +1,4 @@
-OISR-23100: A balance cell no longer turns to #CALC! after a cell its formula refers to changes; a recalculation reads saved balances, and Calculate Now applies only to formulas inserted from the Balance Configurator; OISR-23106: Drilldown sheets no longer mark every column as in use, so the horizontal scroll bar works normally
+OISR-23122: The Balance Configurator now shows in every open workbook, and its Reference moves to the active cell of the workbook you switch to
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
