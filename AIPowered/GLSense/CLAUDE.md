@@ -9590,6 +9590,14 @@ one ran started another that overwrote them.
   offers a release: post-login check, Reload Online, Reload Offline (all covered). Version History only lists releases
   already on this machine (left as is, see Open). FinalWorkingCode has no hot reload. XLEdge: OPEN (separate port).
 
+- **Follow-up (same day, OISR-23149):**
+  - Ticket OISR-23149 ("Install and Hot Reload") now describes the feature for QA, and the commits carry its key.
+  - XLEdge port done (XLEdge `73cf3b0`/`834e6cc`, no contract change). XLEdge's own shell shows its installer message,
+    also when GLSense owns the post-login prompt.
+  - Still open here: when XLEdge owns the prompt, GLSense's `CheckAddinUpdate` returns null for a GLSense release that
+    needs an installer, so no GLSense installer message is shown in that case.
+  - DEPLOYMENT.md now covers `InstallerRelease` for both add-ins.
+
 ## 159. Version History Remove confirmation couldn't be closed with X; Reload button renamed (OISR-23112, 14-Dec-2026, branch `11.1.3`)
 
 - **Reported (QA02):** in Version History, Remove asks for confirmation, and its title-bar X did nothing.
