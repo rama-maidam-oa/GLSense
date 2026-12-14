@@ -9623,3 +9623,25 @@ one ran started another that overwrote them.
   "&" in "Download & Reload" ran as a cmd operator and cut the manifest notes off at "Download". The notes line now turns
   "&" into "and" and drops `< > | ^` before the `set`. Same-issue sweep: XLEdge builds its manifest in PowerShell
   (`post_build.ps1`) and kept the "&" intact; ReleaseNotes line 1 is the only user text a build script puts through cmd.
+
+## 160. Strong-name keys: GLSense `.pfx` -> `.snk` with the same keys, so builds need no admin shell (14-Dec-2026, branch `11.1.3`)
+
+- **Problem:** `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core` were signed with password-protected `.pfx`
+  keys. MSBuild needs them imported into a key container. On this machine the containers are machine-wide, so every
+  build outside an elevated shell failed with `MSB3325`/`MSB3321`, and each Release build waited for the developer.
+- **Fix (developer-approved, keys committed):**
+  - The developer ran `D:\VM-Stage\convert-glsense-pfx-to-snk.ps1`, which asked for each password and exported the
+    same RSA key pair to `<project>.snk`.
+  - The three csproj files point to the `.snk` files, and the `.pfx` files are removed (still in git history).
+  - XLEdge and the GLSense host already used `.snk`, so both add-ins now work the same way.
+- **Identity unchanged:** each `.snk`'s public key token equals the token in the 14-Dec signed Release DLLs (Contracts
+  `fdc254f1bdbcd01c`, Shared `324b977a7497a120`, Loader.Core `431ebe50962d6aee`). So existing installs, cores in
+  Version History, and new builds still load each other.
+- **Verified:** full `GLSense.sln` rebuild in a non-elevated shell, strong-name signing on: 0 errors, same tokens,
+  `sn -vf` OK.
+- **Docs:** DEPLOYMENT.md "Keys and certificates (build machine)" says where each comes from:
+  - `.snk` files in the repo;
+  - DigiCert KeyLocker Tools plus the user's `SM_*` environment variables for Authenticode (no secret values listed).
+  Both work in a normal or an elevated shell run as the same user.
+- **Trade-off (accepted):** the private strong-name keys are in the repo without a password, as XLEdge's already were.
+  Publisher trust still comes from the DigiCert Authenticode signature, which is unchanged.

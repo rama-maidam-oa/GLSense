@@ -34,7 +34,7 @@
     <SignAssembly>true</SignAssembly>
   </PropertyGroup>
   <PropertyGroup>
-    <AssemblyOriginatorKeyFile>GLSense.Loader.Core.pfx</AssemblyOriginatorKeyFile>
+    <AssemblyOriginatorKeyFile>GLSense.Loader.Core.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -59,7 +59,7 @@
     <Compile Include="UpdateBootstrapper.cs" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="GLSense.Loader.Core.pfx" />
+    <None Include="GLSense.Loader.Core.snk" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GLSense.Contracts\GLSense.Contracts.csproj">

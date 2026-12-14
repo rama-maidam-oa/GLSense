@@ -72,12 +72,29 @@ orbitbootapp `development` = `D:\projects\deveelopmet\orbitbootapp`.
 
 ### B. Build (Release)
 
-**One-time per machine (GLSense only):** GLSense's `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core` use password-protected `.pfx` strong-name keys. A build that can't read them fails with `MSB3325 ... VS_KEY_xxxxxxxx`.
-- Fix it once, in an **administrator** PowerShell: `sn -d VS_KEY_xxxxxxxx`, then `sn -i "<project>\<project>.pfx" VS_KEY_xxxxxxxx`, one key at a time.
-- `sn.exe` is in `C:\Program Files (x86)\Microsoft SDKs\Windows\v10.0A\bin\NETFX 4.8.1 Tools\`, and each import asks for that key's `.pfx` password.
-- Key containers are machine-wide on this PC (`sn -m`), so "Object already exists" means a stale container must be deleted first.
+#### Keys and certificates (build machine)
 
-XLEdge's keys are password-free `.snk` files. XLEdge's `sign_file.cmd` must be present at `AIPowered\XLEdge\` (a gitignored copy of GLSense's). Without it, a Release build fails with `XLEDGE0002`.
+A build uses two kinds of signing. Neither needs an administrator shell: both work the same in a normal and in an elevated PowerShell, as long as it runs as the developer's own Windows user.
+
+| What | Used for | Where it comes from |
+|---|---|---|
+| **Strong-name keys** (`.snk`) | Assembly identity of every DLL (Debug and Release) | **In the repo**, next to each project: `GLSense\GLSense.snk`, `GLSense.Contracts\GLSense.Contracts.snk`, `GLSense.Shared\GLSense.Shared.snk`, `GLSense.Loader.Core\GLSense.Loader.Core.snk`; XLEdge's `XLEdge*\*.snk`. Nothing to install, no password. MSBuild reads the file directly. |
+| **Authenticode certificate** (DigiCert KeyLocker, Orbit Analytics, thumbprint `699E762289B0C51419206A0CA3A2591E6BBC1FD2`) | Publisher signature on DLLs and MSIs (Release only, via `sign_file.cmd`) | Set up once per developer machine. See the list below. |
+
+Authenticode setup:
+- **Windows SDK**, which provides `signtool.exe`. `sign_file.cmd` finds the newest installed version.
+- **DigiCert KeyLocker Tools**, installed at `C:\Program Files\DigiCert\DigiCert Keylocker Tools\`. This gives the `DigiCert Signing Manager KSP` and the certificate file `orbit_analytics_inc_1272019481_New.p7b`.
+- **DigiCert KeyLocker credentials** as the developer's **user** environment variables `SM_API_KEY`, `SM_HOST`, `SM_CLIENT_CERT_FILE`, `SM_CLIENT_CERT_PASSWORD` and the other `SM_*` values. They come from the company's DigiCert account.
+  - These are user variables, so an elevated shell started by the same user sees them too.
+  - Never commit them or put them in a script.
+- The key container name and its KSP password are in `sign_file.cmd`, which is shared by both add-ins.
+- XLEdge uses a gitignored copy of `sign_file.cmd` at `AIPowered\XLEdge\` (see below).
+
+Each signing call uses up a DigiCert signing operation, so build in **Debug** for routine work and in **Release** only for a real release.
+
+Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core` used password-protected `.pfx` keys. Those needed a one-time admin `sn -i` import, and every build outside an elevated shell failed with `MSB3325`. They were converted to `.snk` files holding the **same** keys, so the public key tokens did not change.
+
+**XLEdge's Authenticode signing:** XLEdge's `sign_file.cmd` must be present at `AIPowered\XLEdge\` (a gitignored copy of GLSense's). Without it, a Release build fails with `XLEDGE0002`.
 
 5. Build each solution with `devenv.com <sln> /Rebuild Release`, run from PowerShell (from Bash it exits without building). The Release build:
    - signs the core DLLs before zipping;
