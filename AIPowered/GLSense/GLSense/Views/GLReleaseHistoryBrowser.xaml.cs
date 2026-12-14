@@ -185,11 +185,12 @@ namespace GLSense
                 "Nothing is removed from the server: if the server still offers this version, " +
                 "Reload Add-in > Online > Check for Updates lists it again and it can be downloaded again.",
                 "Remove Version",
-                MessageBoxButton.YesNo,
+                // OK/Cancel, not Yes/No: Windows disables the title-bar X on a Yes/No box (OISR-23112).
+                MessageBoxButton.OKCancel,
                 MessageBoxImage.Warning,
-                MessageBoxResult.No);
+                MessageBoxResult.Cancel);
 
-            if (confirmation != MessageBoxResult.Yes) return;
+            if (confirmation != MessageBoxResult.OK) return;
 
             ReleaseDeleteResult result;
             Exception error;

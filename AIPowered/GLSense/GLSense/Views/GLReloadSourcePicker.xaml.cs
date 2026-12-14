@@ -28,7 +28,7 @@ namespace GLSense
         private bool _onlineAvailable;
         private bool _isClosed;
 
-        // Guards BtnFetchAndReload_Click against re-entrancy (e.g. an accidental rapid
+        // Guards BtnDownloadAndReload_Click against re-entrancy (e.g. an accidental rapid
         // double-click while the multi-release download loop is running) - mirrors the
         // exact pattern AddinModule.RibReload_OnClick already uses (_reloadInProgress)
         // for the same reason. This is a second, independent layer on top of SetBusy
@@ -36,7 +36,7 @@ namespace GLSense
         // being disabled isn't, on its own, a guaranteed-sufficient guard here (the
         // button's IsEnabled state is UI-thread state; this field is checked
         // synchronously at the very top of the handler before anything else runs).
-        private bool _fetchInProgress;
+        private bool _downloadInProgress;
 
         private readonly ObservableCollection<OnlineReleaseRow> _onlineRows = new ObservableCollection<OnlineReleaseRow>();
         // ORBIT server endpoints (OISR-22759), relative to LoginUrl
@@ -99,9 +99,9 @@ namespace GLSense
         // Tracks whether this window has already been closed (e.g. via the title-bar X
         // or Alt+F4 while a background download loop was still running - SetBusy
         // disables BtnCancel but cannot prevent those two close routes). Read/written
-        // only from CompleteOnlineFetch, which is itself only ever reached after that
+        // only from CompleteOnlineDownload, which is itself only ever reached after that
         // method's own dispatcher-guard has already ensured it's running on the UI
-        // thread - see CompleteOnlineFetch's own comment.
+        // thread - see CompleteOnlineDownload's own comment.
         protected override void OnClosed(EventArgs e)
         {
             _isClosed = true;
@@ -140,7 +140,7 @@ namespace GLSense
             bool isOnline = RbOnline.IsChecked == true;
             OnlinePanel.Visibility = isOnline ? Visibility.Visible : Visibility.Collapsed;
             OfflinePanel.Visibility = isOnline ? Visibility.Collapsed : Visibility.Visible;
-            BtnFetchAndReload.Visibility = isOnline ? Visibility.Visible : Visibility.Collapsed;
+            BtnDownloadAndReload.Visibility = isOnline ? Visibility.Visible : Visibility.Collapsed;
             BtnReload.Visibility = isOnline ? Visibility.Collapsed : Visibility.Visible;
 
             ResetValidation();
@@ -152,10 +152,10 @@ namespace GLSense
                 // Clear any list left over from a previous "Check for Updates" run - a
                 // stale list (built against whatever was loaded/local at that earlier
                 // moment) could otherwise flash up before the user clicks the button
-                // again. Same Clear() the fetch itself already does at the start of
+                // again. Same Clear() the download itself already does at the start of
                 // LoadOnlineReleasesAsync, just also on re-entering Online mode.
                 _onlineRows.Clear();
-                UpdateFetchButtonState();
+                UpdateDownloadButtonState();
             }
             else
             {
@@ -216,14 +216,14 @@ namespace GLSense
 
             if (busy)
             {
-                // Disable outright while a fetch/download loop is running - re-enabling
-                // via UpdateFetchButtonState() below (not unconditionally true) so its
+                // Disable outright while a download loop is running - re-enabling
+                // via UpdateDownloadButtonState() below (not unconditionally true) so its
                 // enabled state still correctly reflects whether anything is checked.
-                BtnFetchAndReload.IsEnabled = false;
+                BtnDownloadAndReload.IsEnabled = false;
             }
             else
             {
-                UpdateFetchButtonState();
+                UpdateDownloadButtonState();
             }
         }
 
@@ -522,7 +522,7 @@ namespace GLSense
                 else if (newCount > 0)
                     LogSuccess($"Found {newCount} release(s) not yet on this machine.");
 
-                UpdateFetchButtonState();
+                UpdateDownloadButtonState();
             }
             catch (Exception ex)
             {
@@ -537,7 +537,7 @@ namespace GLSense
         private void OnlineRow_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(OnlineReleaseRow.IsChecked))
-                UpdateFetchButtonState();
+                UpdateDownloadButtonState();
         }
 
         // _onlineRows backs GridOnlineReleases.ItemsSource - mutating it off the UI
@@ -562,17 +562,17 @@ namespace GLSense
             }
         }
 
-        private void UpdateFetchButtonState()
+        private void UpdateDownloadButtonState()
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.Invoke(UpdateFetchButtonState);
+                Dispatcher.Invoke(UpdateDownloadButtonState);
                 return;
             }
 
             int count = _onlineRows.Count(r => r.IsChecked);
-            BtnFetchAndReload.Content = count > 0 ? $"Fetch Selected & Reload ({count})" : "Fetch Selected & Reload";
-            BtnFetchAndReload.IsEnabled = count > 0;
+            BtnDownloadAndReload.Content = count > 0 ? $"Download & Reload ({count})" : "Download & Reload";
+            BtnDownloadAndReload.IsEnabled = count > 0;
         }
 
         private void GridOnlineReleases_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -594,14 +594,14 @@ namespace GLSense
             DetailsPanel.Visibility = Visibility.Visible;
         }
 
-        private async void BtnFetchAndReload_Click(object sender, RoutedEventArgs e)
+        private async void BtnDownloadAndReload_Click(object sender, RoutedEventArgs e)
         {
-            // Re-entrancy guard: BtnFetchAndReload is disabled by SetBusy(true) for the
+            // Re-entrancy guard: BtnDownloadAndReload is disabled by SetBusy(true) for the
             // duration of the loop below, but this check is a second, independent layer
             // - matching AddinModule.RibReload_OnClick's own _reloadInProgress pattern -
             // in case the button's disabled state hasn't visually/logically taken effect
             // yet at the moment of a rapid double-click.
-            if (_fetchInProgress) return;
+            if (_downloadInProgress) return;
 
             var checkedRows = _onlineRows
                 .Where(r => r.IsSelectable && r.IsChecked)
@@ -610,7 +610,7 @@ namespace GLSense
 
             if (checkedRows.Count == 0) return;
 
-            _fetchInProgress = true;
+            _downloadInProgress = true;
             SetBusy(true);
             int succeeded = 0;
 
@@ -639,7 +639,7 @@ namespace GLSense
                     {
                         try
                         {
-                            LogStep($"Fetching manifest for {row.Version} ({row.ReleaseDateDisplay})...");
+                            LogStep($"Downloading the manifest for {row.Version} ({row.ReleaseDateDisplay})...");
                             if (string.IsNullOrWhiteSpace(row.FolderName))
                             {
                                 LogFailure($"Skipping {row.Version} ({row.ReleaseDate}) - its glsenseManifests.json entry has no folderName.");
@@ -689,20 +689,20 @@ namespace GLSense
                         {
                             // Covers failures anywhere in this row's block - the manifest/
                             // zip HTTP calls above, or ExtractAndCatalog's own extraction
-                            // work - not just the network fetch, despite this one message
+                            // work - not just the network download, despite this one message
                             // covering both.
-                            LogFailure($"Failed to fetch or catalog {row.Version} ({row.ReleaseDate}): {ex.Message}", ex);
+                            LogFailure($"Failed to download or catalog {row.Version} ({row.ReleaseDate}): {ex.Message}", ex);
                         }
                     }
                 }
 
                 if (succeeded == 0)
                 {
-                    LogFailure("No releases were fetched successfully - nothing to reload.");
+                    LogFailure("No version was downloaded - nothing to reload.");
                     return;
                 }
 
-                CompleteOnlineFetch(succeeded, checkedRows.Count);
+                CompleteOnlineDownload(succeeded, checkedRows.Count);
             }
             catch (Exception ex)
             {
@@ -710,30 +710,30 @@ namespace GLSense
                 // safety net so nothing from this handler's several `await` points can
                 // ever escape this async void method uncaught into
                 // AppDomain.UnhandledException (e.g. the window having been closed via
-                // the title-bar X/Alt+F4 mid-download - see CompleteOnlineFetch's own
+                // the title-bar X/Alt+F4 mid-download - see CompleteOnlineDownload's own
                 // _isClosed guard for the specific case this was written for).
-                LogFailure($"Unexpected error during fetch: {ex.Message}", ex);
+                LogFailure($"Unexpected error during the download: {ex.Message}", ex);
             }
             finally
             {
                 SetBusy(false);
-                _fetchInProgress = false;
+                _downloadInProgress = false;
             }
         }
 
         // DialogResult/Close are Window members with the same UI-thread affinity as
         // any other WPF DependencyObject/Window API - setting DialogResult or calling
         // Close() off the UI thread throws InvalidOperationException. By this point in
-        // BtnFetchAndReload_Click, several `await`s (the per-row manifest/zip fetches)
+        // BtnDownloadAndReload_Click, several `await`s (the per-row manifest/zip downloads)
         // have already run, and this VSTO host's WPF window doesn't reliably resume
         // continuations back onto the UI thread - so this closing sequence needs the
         // same unconditional dispatcher guard as AddOnlineRows (see Task 6's fix round
         // for the identical class of bug caught there).
-        private void CompleteOnlineFetch(int succeeded, int totalChecked)
+        private void CompleteOnlineDownload(int succeeded, int totalChecked)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.Invoke(() => CompleteOnlineFetch(succeeded, totalChecked));
+                Dispatcher.Invoke(() => CompleteOnlineDownload(succeeded, totalChecked));
                 return;
             }
 
@@ -742,18 +742,18 @@ namespace GLSense
             // those two close routes) - in that case the loop keeps running in the
             // background and eventually reaches here anyway. Setting DialogResult/
             // calling Close() on an already-closed Window throws InvalidOperationException,
-            // which would otherwise escape BtnFetchAndReload_Click's async void handler
+            // which would otherwise escape BtnDownloadAndReload_Click's async void handler
             // uncaught. _isClosed is only ever read/written on the UI thread (set in
             // OnClosed), so it's safe to check here now that the dispatcher guard above
             // has already ensured we're on that thread.
             if (_isClosed)
             {
-                GlobalsEx.Context?.Logger?.LogDebug("GLReloadSourcePicker: fetch completed after the window was already closed - discarding the result (nothing more to do; the fetched release(s) are already cataloged).");
+                GlobalsEx.Context?.Logger?.LogDebug("GLReloadSourcePicker: download completed after the window was already closed - discarding the result (nothing more to do; the fetched release(s) are already cataloged).");
                 return;
             }
 
             SelectedSource = "Online";
-            GlobalsEx.Context?.Logger?.LogDebug($"GLReloadSourcePicker: fetched {succeeded} of {totalChecked} selected release(s) - proceeding with reload.");
+            GlobalsEx.Context?.Logger?.LogDebug($"GLReloadSourcePicker: downloaded {succeeded} of {totalChecked} selected release(s) - proceeding with reload.");
             DialogResult = true;
             Close();
         }

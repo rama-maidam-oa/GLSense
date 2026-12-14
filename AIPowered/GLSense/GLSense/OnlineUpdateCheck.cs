@@ -1,7 +1,7 @@
 // OnlineUpdateCheck.cs in GLSense (host)
 //
 // Post-login add-in update check (login -> update check -> broadcast): the same steps the Reload Add-in window's
-// Online mode runs (GLReloadSourcePicker.LoadOnlineReleasesAsync / BtnFetchAndReload_Click), without any UI, so
+// Online mode runs (GLReloadSourcePicker.LoadOnlineReleasesAsync / BtnDownloadAndReload_Click), without any UI, so
 // Addin.Core can ask "is there a newer release?" right after login and reload into it on the user's Yes.
 using GLSense.Contracts;
 using GLSense.Loader.Core;

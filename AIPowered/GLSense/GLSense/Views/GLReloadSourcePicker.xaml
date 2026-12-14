@@ -451,13 +451,13 @@
                            Foreground="#6B7883"
                            VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="BtnFetchAndReload"
-                            Content="Fetch Selected &amp; Reload"
+                    <Button x:Name="BtnDownloadAndReload"
+                            Content="Download &amp; Reload"
                             Style="{StaticResource BrowserButton}"
                             IsEnabled="False"
                             Visibility="Collapsed"
-                            Click="BtnFetchAndReload_Click"
-                            ToolTip="Download every checked version, catalog it, then reload GLSense onto the newest available version without restarting Excel."/>
+                            Click="BtnDownloadAndReload_Click"
+                            ToolTip="Downloads the ticked versions from the server to this computer, then reloads GLSense with the newest version on this computer. Excel doesn&apos;t need to restart."/>
                     <Button x:Name="BtnReload"
                             Content="Reload"
                             Style="{StaticResource BrowserButton}"

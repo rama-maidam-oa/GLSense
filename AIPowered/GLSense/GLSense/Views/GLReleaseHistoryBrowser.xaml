@@ -372,7 +372,7 @@
                             Style="{StaticResource BrowserButton}"
                             IsEnabled="False"
                             Click="BtnRemove_Click"
-                            ToolTip="Removes the selected version's files from this computer only. The files on the server are not changed. The running version can't be removed."/>
+                            ToolTip="Removes the selected version from this computer only. It is not deleted from the server: if the server still offers it, Reload Add-in &gt; Online lists it again and you can download it again. The running version can't be removed."/>
                     <Button x:Name="BtnCancel"
                             Content="Close"
                             Style="{StaticResource BrowserButton}"

@@ -609,11 +609,12 @@ namespace GLSense
                 Environment.NewLine + Environment.NewLine +
                 "Reload anyway?",
                 "Reload GLSense Add-in",
-                MessageBoxButtons.YesNo,
+                // OK/Cancel, not Yes/No: Windows disables the title-bar X on a Yes/No box (OISR-23112).
+                MessageBoxButtons.OKCancel,
                 MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2);
 
-            return result == DialogResult.Yes;
+            return result == DialogResult.OK;
         }
 
         /// <summary>How long a reload waits for the core's logout (its applogout call has its own timeout).</summary>

@@ -9589,3 +9589,25 @@ one ran started another that overwrote them.
 - **Same-issue sweep (pattern: a release offered without checking it fits the installed host):** every place that
   offers a release: post-login check, Reload Online, Reload Offline (all covered). Version History only lists releases
   already on this machine (left as is, see Open). FinalWorkingCode has no hot reload. XLEdge: OPEN (separate port).
+
+## 159. Version History Remove confirmation couldn't be closed with X; Reload button renamed (OISR-23112, 14-Dec-2026, branch `11.1.3`)
+
+- **Reported (QA02):** in Version History, Remove asks for confirmation, and its title-bar X did nothing.
+- **Cause:** a Windows message box with only Yes/No buttons disables its close button: no Cancel answer means no X.
+  Confirmed with a test: WM_CLOSE leaves a Yes/No box open, and closes an OK/Cancel box with Cancel.
+- **Fix (host, GLSense.dll - needs an MSI):**
+  - `GLReleaseHistoryBrowser.BtnRemove_Click`: OK/Cancel, default Cancel.
+  - The Remove tooltip now says the version is removed from this computer only, stays on the server, and can be
+    downloaded again from Reload Add-in > Online.
+- **Point 2 of the ticket:** the Reload window's Online button "Fetch Selected & Reload" is now "Download & Reload"
+  (with the ticked count). It downloads the ticked versions and then reloads, so the name says both.
+  - QA suggested "Fetch Available & Download"; not used, because the button downloads only the ticked versions and also
+    reloads.
+  - Tooltip, step-log lines and identifiers renamed to match (`BtnDownloadAndReload`, `UpdateDownloadButtonState`,
+    `CompleteOnlineDownload`).
+- **Same-issue sweep (pattern: Yes/No message box, so its X can't close it):**
+  - host `AddinModule.ConfirmOpenWindowsOkToProceed` ("windows still open, reload anyway?", WinForms Yes/No): same
+    problem, now OK/Cancel.
+  - Core prompts use `GLMessageWindow`, whose own X button works for every button set - not affected.
+  - XLEdge Version History: OPEN, part of the XLEdge port.
+- **Verified:** solution builds (Debug, unsigned); WM_CLOSE test above. Not run in Excel.
