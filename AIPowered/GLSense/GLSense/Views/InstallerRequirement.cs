@@ -45,7 +45,7 @@ namespace GLSense
             return latest;
         }
 
-        /// <summary>Marks each row whose release needs a later installer than <paramref name="installed"/>.</summary>
+        /// <summary>Marks (and unticks) each row whose release needs a later installer than <paramref name="installed"/>.</summary>
         public static void Apply(IEnumerable<OnlineReleaseRow> rows, Dictionary<string, DateTime> requirements, DateTime installed)
         {
             if (rows == null || requirements == null) return;
@@ -53,6 +53,7 @@ namespace GLSense
             {
                 row.RequiredInstaller = row.FolderName != null && requirements.TryGetValue(row.FolderName, out DateTime required) && required > installed
                     ? required : (DateTime?)null;
+                if (row.NeedsNewerInstaller) row.IsChecked = false; // the classifier may have pre-ticked it
             }
         }
 

@@ -318,12 +318,22 @@ set /p MANIFEST_NOTES=<"%TEMP%\glsense_notes.tmp"
 del "%TEMP%\glsense_notes.tmp" >nul 2>&1
 REM Strip characters that would break the hand-rolled JSON below.
 set MANIFEST_NOTES=%MANIFEST_NOTES:"=%
+REM "requiresInstaller": the MSI this zip belongs to - InstallerRelease in GLSenseSharedVersion.cs (yyyy-MM-dd).
+REM A host whose own InstallerRelease is earlier tells the user to install the new MSI instead of reloading
+REM (docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md). Missing = no requirement.
+set INSTALLER_RELEASE=
+powershell -NoProfile -Command "$m = Select-String -LiteralPath '%SOLUTION_DIR%\GLSenseSharedVersion.cs' -Pattern 'AssemblyMetadata\(\"InstallerRelease\",\s*\"(\d{4}-\d{2}-\d{2})\"\)' | Select-Object -First 1; if ($m) { $m.Matches[0].Groups[1].Value }" > "%TEMP%\glsense_installer.tmp"
+set /p INSTALLER_RELEASE=<"%TEMP%\glsense_installer.tmp"
+del "%TEMP%\glsense_installer.tmp" >nul 2>&1
+if not defined INSTALLER_RELEASE echo WARNING: InstallerRelease not found in GLSenseSharedVersion.cs - manifest gets no requiresInstaller.
+echo Installer Release: %INSTALLER_RELEASE%
 (
     echo [
     echo   {
     echo     "version": "%FILE_VERSION%",
     echo     "releaseDate": "%RELEASE_DATE%",
     echo     "release": true,
+    if defined INSTALLER_RELEASE echo     "requiresInstaller": "%INSTALLER_RELEASE%",
     echo     "folderName": "%FOLDER_NAME%",
     echo     "fileName": "%FILE_NAME%",
     echo     "checksum": "%ZIP_CHECKSUM%",

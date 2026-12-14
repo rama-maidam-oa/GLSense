@@ -9556,3 +9556,36 @@ one ran started another that overwrote them.
   already <= 29-char name (no-op); `SegmentDiscoverer` names aren't drilldown names (left). Custom drilldown and
   submitted jobs take the name from the consolidated object, which these builders produce. FinalWorkingCode
   11.1.3: ported (14-Dec-2026, build-verified; committed after VM testing). 11.1.1/11.1.2: OPEN, not ported.
+
+## 158. Installer-aware updates: reload vs. reinstall the MSI (14-Dec-2026, branch `11.1.3`)
+
+- **Why:** QA couldn't tell when a fix needs a full MSI reinstall and when Reload is enough. Every DLL zip is a whole
+  Addin.Core build, so the newest compatible zip always brings every earlier fix. The only real question is whether the
+  zip was built for the installed MSI. Design: `docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md`.
+  Plan: `docs/superpowers/plans/2026-12-14-installer-aware-updates.md`.
+- **How:**
+  - `GLSenseSharedVersion.cs`: `[assembly: AssemblyMetadata("InstallerRelease", "yyyy-MM-dd")]`, bumped on every MSI
+    release (same day as `orbit-artifacts.xml` `<release_date>`), never for a DLL-only release (DEPLOYMENT.md step 3).
+  - `post_build.cmd` writes that date into every manifest.json as `requiresInstaller`.
+  - Host `InstallerRequirement` (`GLSense\Views`) reads it from the raw index or manifest JSON, not `VersionInfo` (which
+    crosses the AppDomain boundary). `GLSense.Shared.InstallerRelease.Read(assembly)` reads the attribute.
+  - Missing or unparseable `requiresInstaller` means no requirement (all zips from before this change).
+  - Post-login check (`OnlineUpdateCheck.Decide`): if a newer released zip needs a later MSI than the installed one, the
+    core shows "A new GLSense installer is available (released dd-MMM-yyyy)... install it" and offers no GLSense reload.
+    Otherwise the newest newer zip gets the existing reload prompt. New contract member
+    `IRibbonController.GetRequiredInstaller()`; an older host throws MissingMethodException, which is caught and skipped.
+    An XLEdge update is still offered on its own.
+  - Reload window: such rows show "Needs installer of dd-MMM-yyyy", disabled and unticked, with one warning line.
+    Offline refuses such a manifest.
+- **Verified:** solution builds (Debug, unsigned); `GLSense\Tests\InstallerRequirementCheck.ps1` 26/26 (parsing,
+  `Apply`, `Decide` incl. a mixed list); Debug manifest has `"requiresInstaller": "2026-12-11"`. Not run in Excel.
+- **Open:**
+  - `InstallerRelease` is 2026-12-11, a placeholder. Set it to the real date of the MSI that ships this.
+  - Hosts installed before that MSI don't read `requiresInstaller`. Everyone installs that MSI once, and until then a
+    zip that needs a newer host must not be `release: true`.
+  - When XLEdge owns the post-login prompt, a GLSense release that needs an installer gives XLEdge nothing to show.
+    XLEdge needs the same port.
+  - Version History browser is not filtered.
+- **Same-issue sweep (pattern: a release offered without checking it fits the installed host):** every place that
+  offers a release: post-login check, Reload Online, Reload Offline (all covered). Version History only lists releases
+  already on this machine (left as is, see Open). FinalWorkingCode has no hot reload. XLEdge: OPEN (separate port).

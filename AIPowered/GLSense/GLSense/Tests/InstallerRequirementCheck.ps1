@@ -61,3 +61,8 @@ Check 'Decide compatible -> newest'    $res.Reload.FolderName 'v07'
 Check 'Decide compatible -> no installer' $res.RequiredInstaller $null
 $res = Decide @((Dated 'v01' '2026-12-01T10:00:00' $d11))
 Check 'Decide older needing installer ignored' $res.RequiredInstaller $null
+
+# Task 3: a pre-ticked row (classifier's default) that needs an installer is unticked
+$t = Row 'v_new'; $t.IsChecked = $true
+$IR::Apply([GLSense.OnlineReleaseRow[]]@($t), $req, $d01)
+Check 'Apply unticks flagged row' $t.IsChecked $false

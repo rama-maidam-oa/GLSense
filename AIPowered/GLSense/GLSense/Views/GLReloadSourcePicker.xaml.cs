@@ -386,6 +386,15 @@ namespace GLSense
             }
             LogSuccess("Checksum verified.");
 
+            DateTime? requiredInstaller = InstallerRequirement.ReadManifest(File.ReadAllText(manifestPath));
+            DateTime installed = InstallerRelease.Read(typeof(GLReloadSourcePicker).Assembly) ?? DateTime.MinValue;
+            if (requiredInstaller.HasValue && requiredInstaller.Value > installed)
+            {
+                LogWarning($"This version needs the GLSense installer of {InstallerRequirement.Display(requiredInstaller.Value)}. " +
+                           "Close Excel, download the GLSense installer from the environment and install it.");
+                return;
+            }
+
             LogStep($"Checking version - candidate is {result.Version} (version date {VersionDateText.Format(result.ReleaseDate)})...");
             await Task.Delay(OfflineStepDelayMs);
             if (!IsStrictlyNewer(result.ReleaseDate))
@@ -494,16 +503,23 @@ namespace GLSense
                     localEntries,
                     GlobalsEx.Context.Version,
                     GlobalsEx.Context.ReleaseDate);
+                InstallerRequirement.Apply(rows, InstallerRequirement.ReadIndex(listJson),
+                    InstallerRelease.Read(typeof(GLReloadSourcePicker).Assembly) ?? DateTime.MinValue);
 
                 AddOnlineRows(rows);
 
                 int newCount = rows.Count(r => r.IsSelectable);
-                if (newCount == 0)
+                int installerCount = rows.Count(r => r.NeedsNewerInstaller);
+                if (installerCount > 0)
+                    LogWarning($"{installerCount} release(s) need a newer GLSense installer and can't be loaded with Reload. " +
+                               "Close Excel, download the GLSense installer from the environment and install it.");
+
+                if (newCount == 0 && installerCount == 0)
                 {
                     LogStep("No updates found.");
                     PromptNoUpdate(null, null);
                 }
-                else
+                else if (newCount > 0)
                     LogSuccess($"Found {newCount} release(s) not yet on this machine.");
 
                 UpdateFetchButtonState();

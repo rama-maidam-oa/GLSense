@@ -67,6 +67,7 @@ orbitbootapp `development` = `D:\projects\deveelopmet\orbitbootapp`.
    - Check the version: `GLSenseSharedVersion.cs` / `XLEdgeSharedVersion.cs`.
    - XLEdge: set `XLEdgeAppConstants.DefaultCommitDate` to the release day.
    - AIPowered GLSense has no commit-date constant (it shows the build's `releaseDate`).
+   - **GLSense, full release only:** set `InstallerRelease` in `GLSenseSharedVersion.cs` to the MSI's date (`yyyy-MM-dd`, the same day as `<release_date>` in step 13). Every zip built after that records it as `requiresInstaller`. After login, a GLSense installed from an older MSI tells the user to install the new MSI instead of offering Reload. **DLL-only release: don't change it.** If it is forgotten, the new MSI and the old one share a date, and users on the old MSI are offered zips that may need the new host. See `docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md`.
 4. Commit and push both branches. The HEAD at build time is the build commit you quote in Jira.
 
 ### B. Build (Release)
@@ -85,7 +86,7 @@ XLEdge's keys are password-free `.snk` files. XLEdge's `sign_file.cmd` must be p
    - builds the MSI.
 6. Verify each build:
    - The MSI has today's timestamp.
-   - `manifest.json` has the right `version`, `"release": true`, and the OISR text in `notes`.
+   - `manifest.json` has the right `version`, `"release": true`, the OISR text in `notes`, and (GLSense) `requiresInstaller` = the current `InstallerRelease`.
    - The shell DLLs and core DLL are signed (`Get-AuthenticodeSignature` → Valid).
    - If a DigiCert timestamp call failed during the build, rebuild. A failed signing call doesn't stop the build.
    - **MSI codes (full release):** compare each new MSI against the one it replaces in orbitbootapp. Read `ProductVersion`, `ProductCode` and `UpgradeCode` with the `WindowsInstaller.Installer` COM object. Check that:
