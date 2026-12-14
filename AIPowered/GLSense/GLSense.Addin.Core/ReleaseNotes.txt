@@ -1,4 +1,4 @@
-OISR-23144: A drilldown from a different cell now opens its own sheet, even when the source sheet name is long
+OISR-23149: After login, GLSense tells you whether an update can be loaded with Reload or needs the new installer; OISR-23112: The Remove confirmation in Version History closes with its X, and the Reload button is now Download & Reload. Also includes the earlier fixes OISR-23074, OISR-22982, OISR-23100, OISR-23122 and OISR-23144
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
