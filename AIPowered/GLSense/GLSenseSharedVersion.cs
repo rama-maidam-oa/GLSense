@@ -22,3 +22,9 @@ using System.Reflection;
 
 [assembly: AssemblyVersion("11.1.3.0")]
 [assembly: AssemblyFileVersion("11.1.3.0")]
+
+// Date of the MSI this build belongs to (yyyy-MM-dd). Bump it only for an MSI release, the same day as
+// <release_date> in orbit-artifacts.xml; never for a DLL-only release. post_build.cmd writes it into every
+// manifest.json as "requiresInstaller", and the host compares it with its own value to tell "reload" from
+// "install the new MSI" (docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md).
+[assembly: AssemblyMetadata("InstallerRelease", "2026-12-11")]

@@ -173,6 +173,7 @@
     <Compile Include="Views\OnlineReleaseRow.cs" />
     <Compile Include="Views\VersionDateText.cs" />
     <Compile Include="Views\OnlineReleaseClassifier.cs" />
+    <Compile Include="Views\InstallerRequirement.cs" />
     <Compile Include="Views\OnlineReleaseFilter.cs" />
   </ItemGroup>
   <ItemGroup>

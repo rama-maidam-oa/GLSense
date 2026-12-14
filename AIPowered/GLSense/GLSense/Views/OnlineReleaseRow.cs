@@ -24,11 +24,16 @@ namespace GLSense
         public bool IsCurrentlyLoaded { get; set; }
         public bool IsAlreadyDownloaded { get; set; }
 
-        /// <summary>Neither currently loaded nor already catalogued locally - the
-        /// only state a checkbox can be enabled/checked for.</summary>
-        public bool IsSelectable => !IsCurrentlyLoaded && !IsAlreadyDownloaded;
+        /// <summary>Neither currently loaded, already catalogued locally, nor needing a newer installer -
+        /// the only state a checkbox can be enabled/checked for.</summary>
+        public bool IsSelectable => !IsCurrentlyLoaded && !IsAlreadyDownloaded && !NeedsNewerInstaller;
+
+        /// <summary>The MSI date this release needs when it is later than the installed one (InstallerRequirement.Apply); null otherwise.</summary>
+        public System.DateTime? RequiredInstaller { get; set; }
+        public bool NeedsNewerInstaller => RequiredInstaller.HasValue;
 
         public string StatusText =>
+            NeedsNewerInstaller ? "Needs installer of " + InstallerRequirement.Display(RequiredInstaller.Value) :
             IsCurrentlyLoaded ? "Currently loaded" :
             IsAlreadyDownloaded ? "Already downloaded" :
             "New";
