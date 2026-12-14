@@ -311,9 +311,11 @@ REM can occur regardless of how ReleaseNotes.txt was saved or edited.
 REM Notes always come from ReleaseNotes.txt regardless of Configuration (Debug/Release)
 REM - no per-Config branching here anymore. The only fallback is for when the file is
 REM missing or its first line is blank.
+REM "&" becomes "and" and < > | ^ are dropped: the unquoted `set MANIFEST_NOTES=...` below runs them as cmd
+REM operators ("Download & Reload" cut the 14-Dec-2026 notes off at "Download").
 set NOTES_FILE=%PROJECT_DIR%\ReleaseNotes.txt
 set NOTES_DEFAULT=Published by the GLSense build process
-powershell -NoProfile -Command "$n=''; if (Test-Path -LiteralPath '%NOTES_FILE%') { $f = Get-Content -LiteralPath '%NOTES_FILE%' -TotalCount 1 -ErrorAction SilentlyContinue; if ($f) { $n = $f.Trim() } }; if ([string]::IsNullOrWhiteSpace($n)) { $n = '%NOTES_DEFAULT%' }; $n" > "%TEMP%\glsense_notes.tmp"
+powershell -NoProfile -Command "$n=''; if (Test-Path -LiteralPath '%NOTES_FILE%') { $f = Get-Content -LiteralPath '%NOTES_FILE%' -TotalCount 1 -ErrorAction SilentlyContinue; if ($f) { $n = $f.Trim() } }; if ([string]::IsNullOrWhiteSpace($n)) { $n = '%NOTES_DEFAULT%' }; ($n -replace ' *& *', ' and ') -replace '[<>|\^]', ''" > "%TEMP%\glsense_notes.tmp"
 set /p MANIFEST_NOTES=<"%TEMP%\glsense_notes.tmp"
 del "%TEMP%\glsense_notes.tmp" >nul 2>&1
 REM Strip characters that would break the hand-rolled JSON below.

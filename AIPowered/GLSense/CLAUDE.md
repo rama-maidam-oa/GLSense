@@ -9619,3 +9619,7 @@ one ran started another that overwrote them.
   - Core prompts use `GLMessageWindow`, whose own X button works for every button set - not affected.
   - XLEdge Version History: OPEN, part of the XLEdge port.
 - **Verified:** solution builds (Debug, unsigned); WM_CLOSE test above. Not run in Excel.
+- **Release-notes truncation (found building the 14-Dec MSI):** `post_build.cmd` set `MANIFEST_NOTES` unquoted, so the
+  "&" in "Download & Reload" ran as a cmd operator and cut the manifest notes off at "Download". The notes line now turns
+  "&" into "and" and drops `< > | ^` before the `set`. Same-issue sweep: XLEdge builds its manifest in PowerShell
+  (`post_build.ps1`) and kept the "&" intact; ReleaseNotes line 1 is the only user text a build script puts through cmd.
