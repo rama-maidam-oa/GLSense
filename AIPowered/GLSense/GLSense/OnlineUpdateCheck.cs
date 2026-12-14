@@ -7,6 +7,7 @@ using GLSense.Contracts;
 using GLSense.Loader.Core;
 using GLSense.Shared;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -14,16 +15,24 @@ using System.Threading.Tasks;
 
 namespace GLSense
 {
+    /// <summary>Result of the post-login check: at most one of the two is set.</summary>
+    internal sealed class UpdateCheckResult
+    {
+        public OnlineReleaseRow Reload;
+        public DateTime? RequiredInstaller;
+    }
+
     internal static class OnlineUpdateCheck
     {
         /// <summary>
-        /// The newest released GLSense on the server whose release date is later than the loaded one's, or null when
-        /// there is none (including a server with no release index - HTTP 404). Throws on any other failure; the caller
+        /// The newest released GLSense on the server whose release date is later than the loaded one's (Reload), or -
+        /// when a newer release needs a later MSI than the installed one - that MSI's date (RequiredInstaller), with no
+        /// Reload. Null when the server has no release index (HTTP 404). Throws on any other failure; the caller
         /// logs it and carries on with login.
         /// "Later release date", not just "not on this machine" (the Reload window's IsSelectable): an older release
         /// that was never downloaded is not an update. A newer release that is already downloaded but not loaded is.
         /// </summary>
-        internal static async Task<OnlineReleaseRow> FindNewerReleaseAsync(IGLSenseContext context, string loginUrl, string loginToken, TimeSpan timeout)
+        internal static async Task<UpdateCheckResult> FindNewerReleaseAsync(IGLSenseContext context, string loginUrl, string loginToken, TimeSpan timeout)
         {
             string url = loginUrl.TrimEnd('/') + GLReloadSourcePicker.ReleaseIndexPath;
             string listJson;
@@ -50,12 +59,29 @@ namespace GLSense
             var local = ReleaseHistoryStore.ReadAll(context.Paths.ReleaseHistoryFile);
             var rows = OnlineReleaseClassifier.Classify(released, local, context.Version, context.ReleaseDate);
 
-            DateTime loaded = OnlineReleaseClassifier.ParseReleaseDateOrMin(context.ReleaseDate);
-            return rows
+            InstallerRequirement.Apply(rows, InstallerRequirement.ReadIndex(listJson),
+                InstallerRelease.Read(typeof(OnlineUpdateCheck).Assembly) ?? DateTime.MinValue);
+
+            return Decide(rows, OnlineReleaseClassifier.ParseReleaseDateOrMin(context.ReleaseDate));
+        }
+
+        /// <summary>Picks the reload target, or the installer the newer releases need, from classified rows.</summary>
+        internal static UpdateCheckResult Decide(IEnumerable<OnlineReleaseRow> rows, DateTime loaded)
+        {
+            var newer = rows
                 .Where(r => !r.IsCurrentlyLoaded && !string.IsNullOrWhiteSpace(r.FolderName))
                 .Where(r => OnlineReleaseClassifier.ParseReleaseDateOrMin(r.ReleaseDate) > loaded)
-                .OrderByDescending(r => OnlineReleaseClassifier.ParseReleaseDateOrMin(r.ReleaseDate))
-                .FirstOrDefault();
+                .ToList();
+
+            // A newer release built for a later installer: only the new MSI brings it, so no reload is offered.
+            var needsInstaller = newer.Where(r => r.NeedsNewerInstaller).Select(r => r.RequiredInstaller.Value).ToList();
+            if (needsInstaller.Count > 0)
+                return new UpdateCheckResult { RequiredInstaller = needsInstaller.Max() };
+
+            return new UpdateCheckResult
+            {
+                Reload = newer.OrderByDescending(r => OnlineReleaseClassifier.ParseReleaseDateOrMin(r.ReleaseDate)).FirstOrDefault()
+            };
         }
 
         /// <summary>

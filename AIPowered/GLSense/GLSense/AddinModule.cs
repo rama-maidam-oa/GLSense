@@ -323,18 +323,33 @@ namespace GLSense
         private OnlineReleaseRow _newerRelease;
         private string _newerReleaseLoginUrl;
         private string _newerReleaseLoginToken;
+        private string _requiredInstaller;
+
+        /// <summary>The installer date (dd-MMM-yyyy) the last FindNewerAddinRelease call found a newer release needs, or null.</summary>
+        internal string GetRequiredInstaller() => _requiredInstaller;
 
         internal string FindNewerAddinRelease(string loginUrl, string loginToken, int timeoutSeconds)
         {
             _newerRelease = null;
+            _requiredInstaller = null;
             var context = GlobalsEx.Context;
             try
             {
                 if (context == null || string.IsNullOrWhiteSpace(loginUrl) || string.IsNullOrWhiteSpace(loginToken))
                     return null;
 
-                var row = System.Threading.Tasks.Task.Run(() => OnlineUpdateCheck.FindNewerReleaseAsync(
+                var result = System.Threading.Tasks.Task.Run(() => OnlineUpdateCheck.FindNewerReleaseAsync(
                     context, loginUrl, loginToken, TimeSpan.FromSeconds(timeoutSeconds))).GetAwaiter().GetResult();
+                if (result?.RequiredInstaller != null)
+                {
+                    _requiredInstaller = InstallerRequirement.Display(result.RequiredInstaller.Value);
+                    DateTime? installed = GLSense.Shared.InstallerRelease.Read(typeof(AddinModule).Assembly);
+                    context.Logger?.LogDebug($"Post-login update check: a newer release needs the installer of {_requiredInstaller} " +
+                        $"(installed {(installed.HasValue ? InstallerRequirement.Display(installed.Value) : "unknown")}).");
+                    return null;
+                }
+
+                var row = result?.Reload;
                 if (row == null)
                 {
                     context.Logger?.LogDebug($"Post-login update check: no release newer than {context.Version} ({context.ReleaseDate}).");

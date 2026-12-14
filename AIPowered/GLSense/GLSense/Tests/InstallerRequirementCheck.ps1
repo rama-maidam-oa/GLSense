@@ -31,3 +31,33 @@ Check 'ReadManifest none'         $IR::ReadManifest('[{"version":"11.1.3"}]') $n
 
 Check 'InstallerRelease attribute' ([GLSense.Shared.InstallerRelease]::Read($IR.Assembly)) $d11
 Check 'Display' $IR::Display($d11) '11-Dec-2026'
+
+# Task 2: Apply marks rows that need a later installer
+function Row([string]$folder) { $r = New-Object GLSense.OnlineReleaseRow; $r.Version = '11.1.3'; $r.FolderName = $folder; $r }
+$req = New-Object 'System.Collections.Generic.Dictionary[string,datetime]' ([StringComparer]::OrdinalIgnoreCase)
+$req['v_new'] = $d11; $req['v_old'] = $d01
+$rows = [GLSense.OnlineReleaseRow[]]@((Row 'v_new'), (Row 'v_old'), (Row 'v_none'))
+$IR::Apply($rows, $req, $d01)
+Check 'Apply later requirement flagged'  $rows[0].NeedsNewerInstaller $true
+Check 'Apply flagged not selectable'     $rows[0].IsSelectable $false
+Check 'Apply flagged status'             $rows[0].StatusText 'Needs installer of 11-Dec-2026'
+Check 'Apply same date not flagged'      $rows[1].NeedsNewerInstaller $false
+Check 'Apply no requirement not flagged' $rows[2].NeedsNewerInstaller $false
+Check 'Apply no requirement selectable'  $rows[2].IsSelectable $true
+$IR::Apply($rows, $req, [datetime]::MinValue)
+Check 'Apply unknown host flags 01-Dec'  $rows[1].NeedsNewerInstaller $true
+Check 'Apply unknown host, no req ok'    $rows[2].NeedsNewerInstaller $false
+
+# Task 2: post-login decision (OnlineUpdateCheck.Decide is internal - called through reflection)
+$decide = $IR.Assembly.GetType('GLSense.OnlineUpdateCheck').GetMethod('Decide', [Reflection.BindingFlags]'Static,NonPublic')
+function Dated([string]$folder, [string]$date, $required) { $r = Row $folder; $r.ReleaseDate = $date; $r.RequiredInstaller = $required; $r }
+$loaded = [datetime]'2026-12-02T10:00:00'
+function Decide($rowList) { $decide.Invoke($null, @([GLSense.OnlineReleaseRow[]]$rowList, $loaded)) }
+$res = Decide @((Dated 'v04' '2026-12-04T10:00:00' $null), (Dated 'v14' '2026-12-14T10:00:00' $d11))
+Check 'Decide mixed -> installer'      $res.RequiredInstaller $d11
+Check 'Decide mixed -> no reload'      $res.Reload $null
+$res = Decide @((Dated 'v04' '2026-12-04T10:00:00' $null), (Dated 'v07' '2026-12-07T10:00:00' $null))
+Check 'Decide compatible -> newest'    $res.Reload.FolderName 'v07'
+Check 'Decide compatible -> no installer' $res.RequiredInstaller $null
+$res = Decide @((Dated 'v01' '2026-12-01T10:00:00' $d11))
+Check 'Decide older needing installer ignored' $res.RequiredInstaller $null

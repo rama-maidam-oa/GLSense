@@ -85,5 +85,12 @@ namespace GLSense.Contracts
         string FindNewerAddinRelease(string loginUrl, string loginToken, int timeoutSeconds);
         string FindNewerPartnerAddinRelease(string loginUrl, string loginToken, int timeoutSeconds);
         void ReloadToNewerAddinRelease(bool includePartner);
+
+        // Installer-aware updates (docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md). Added after
+        // 11.1.3's first release - an older host throws MissingMethodException; callers catch it and skip.
+        //   - GetRequiredInstaller: when the last FindNewerAddinRelease found a newer release built for a later MSI
+        //     than the installed one, that MSI's date (dd-MMM-yyyy); otherwise null. FindNewerAddinRelease then
+        //     returns null, so no reload is offered.
+        string GetRequiredInstaller();
     }
 }

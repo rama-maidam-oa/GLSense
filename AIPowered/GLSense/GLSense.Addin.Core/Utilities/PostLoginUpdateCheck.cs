@@ -7,6 +7,8 @@
 //   - one product has an update: "Add-in updates are available (<product> <version>)... reload?" Yes / No.
 //   - both: "Update both" (XLEdge reloads, then GLSense) / "Update GLSense only" / "Not now".
 //   Any reload ends the session (it logs out), so the broadcast is skipped; otherwise the broadcast follows as before.
+//   - a newer GLSense built for a later MSI (IRibbonController.GetRequiredInstaller): "A new GLSense installer is
+//     available..." first, no GLSense reload; an XLEdge update is still offered alone.
 // The check never stops the login: any failure - the server, a timeout, a missing/older XLEdge, or an older host
 // without these members (MissingMethodException) - is only logged, and the next step follows.
 using GLSense.Addin.Core.Infrastructure;
@@ -29,7 +31,9 @@ namespace GLSense.Addin.Core.Utilities
                 var own = Task.Run(() => Ask(() => host?.FindNewerAddinRelease(loginUrl, loginToken, TimeoutSeconds), "GLSense"));
                 var partner = Task.Run(() => Ask(() => host?.FindNewerPartnerAddinRelease(loginUrl, loginToken, TimeoutSeconds), "XLEdge"));
                 Task.WaitAll(own, partner); // Ask never throws
-                dispatcher.BeginInvoke(new Action(() => AfterCheck(own.Result, partner.Result, broadcastMsg)));
+                // Read after the own check: it is what sets the host's answer. Older host: MissingMethodException -> null.
+                string installer = Ask(() => host?.GetRequiredInstaller(), "GLSense installer");
+                dispatcher.BeginInvoke(new Action(() => AfterCheck(own.Result, partner.Result, installer, broadcastMsg)));
             });
         }
 
@@ -43,10 +47,21 @@ namespace GLSense.Addin.Core.Utilities
             }
         }
 
-        private static void AfterCheck(string glsense, string xledge, string broadcastMsg)
+        private static void AfterCheck(string glsense, string xledge, string installer, string broadcastMsg)
         {
             try
             {
+                if (!string.IsNullOrEmpty(installer))
+                {
+                    // A newer GLSense needs the new MSI: tell the user, offer no GLSense reload (glsense is null then);
+                    // an XLEdge update is still offered on its own below.
+                    ServiceLocator.Logger?.LogInfo($"PostLoginUpdateCheck: a newer GLSense needs the installer of {installer}.");
+                    CommonFunctions.GLSenseMessage(
+                        $"A new GLSense installer is available (released {installer}).{Environment.NewLine}" +
+                        "This update can't be applied with Reload. Close Excel, download the GLSense installer from the environment and install it.",
+                        MessageBoxImage.Information);
+                }
+
                 if (Prompt(glsense, xledge)) return; // reloading: the session ends, no broadcast
             }
             catch (Exception ex)

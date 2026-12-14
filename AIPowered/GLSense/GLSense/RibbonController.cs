@@ -73,6 +73,7 @@ namespace GLSense
             _addinModule.FindNewerPartnerAddinRelease(loginUrl, loginToken, timeoutSeconds);
 
         public void ReloadToNewerAddinRelease(bool includePartner) => _addinModule.PostReloadToNewerAddinRelease(includePartner);
+        public string GetRequiredInstaller() => _addinModule.GetRequiredInstaller();
 
         #region EXISTING: Action Registration System (UNCHANGED)
 
