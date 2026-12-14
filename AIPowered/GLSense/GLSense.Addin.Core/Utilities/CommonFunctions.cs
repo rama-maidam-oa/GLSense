@@ -802,6 +802,26 @@ namespace GLSense.Addin.Core.Utilities
         }
 
         /// <summary>
+        /// Drilldown sheet name: source sheet name + drill suffix (e.g. "_BL_F12 +").
+        /// When too long, only the source sheet part is shortened, so the suffix is always complete.
+        /// </summary>
+        public static string BuildDrilldownSheetName(string sourceSheetName, string suffix)
+        {
+            string head = SanitizeSheetName(sourceSheetName ?? string.Empty);
+            string tail = suffix ?? string.Empty;
+            foreach (char ch in new[] { ':', '\\', '/', '?', '*', '[', ']' })
+                tail = tail.Replace(ch, '_');
+
+            int room = 29 - tail.Length;
+            if (room <= 0)
+                return SanitizeSheetName(head + tail); // suffix alone too long: old right-end cut
+
+            if (head.Length > room)
+                head = head.Substring(0, room).TrimEnd();
+            return head + tail;
+        }
+
+        /// <summary>
         /// Ensures uniqueness by appending " (n)" while respecting the 31-character limit.
         /// </summary>
         private static string EnsureUniqueSheetName(Excel.Workbook wb, string baseName)

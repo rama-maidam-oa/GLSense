@@ -301,11 +301,11 @@ namespace GLSense.Addin.Core.Drilldowns
             Token.ThrowIfCancellationRequested();
 
             string sheetName = balanceRange.Worksheet.Name;
-            string worksheetName = totalCount > 1
-                ? $"{sheetName}_{ddType}_{currentCell} +"
-                : $"{sheetName}_{ddType}_{currentCell}";
+            string suffix = totalCount > 1
+                ? $"_{ddType}_{currentCell} +"
+                : $"_{ddType}_{currentCell}";
 
-            worksheetName = CommonFunctions.SanitizeSheetName(worksheetName);
+            string worksheetName = CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
 
             return new DrilldownInfo
             {

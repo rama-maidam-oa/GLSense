@@ -467,7 +467,7 @@ namespace GLSense.Addin.Core.Drilldowns
                 ? $"_{_ddType}_" + cellStr + " +"
                 : $"_{_ddType}_" + cellStr;
 
-            return sheetName + suffix;
+            return CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
         }
 
         private static string BuildMultiStringSafe(string value, string[] journalValues)

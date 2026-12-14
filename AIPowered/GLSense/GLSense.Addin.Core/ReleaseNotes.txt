@@ -1,4 +1,4 @@
-OISR-23122: The Balance Configurator now shows in every open workbook, and its Reference moves to the active cell of the workbook you switch to
+OISR-23144: A drilldown from a different cell now opens its own sheet, even when the source sheet name is long
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\

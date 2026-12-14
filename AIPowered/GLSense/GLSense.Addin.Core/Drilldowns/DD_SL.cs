@@ -476,19 +476,14 @@ namespace GLSense.Addin.Core.Drilldowns
 
         private static string BuildWorksheetName(List<string> arraylist, string sheetName, string cellStr)
         {
-            string baseName = $"{sheetName}_SL_{cellStr}";
+            string suffix = $"_SL_{cellStr}";
 
             if (arraylist.Count >= 2)
-                baseName += " +";
+                suffix += " +";
 
-            return NormalizeWorksheetName(baseName);
+            return CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
         }
 
-        private static string NormalizeWorksheetName(string worksheetName)
-        {
-            worksheetName = CommonFunctions.SanitizeSheetName(worksheetName);
-            return worksheetName;
-        }
 
         private static async Task HandleEmptyViewsAsync()
         {

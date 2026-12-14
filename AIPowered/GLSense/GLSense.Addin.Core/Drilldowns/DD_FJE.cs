@@ -103,7 +103,7 @@ namespace GLSense.Addin.Core.Drilldowns
                     ReferenceStyle: Excel.XlReferenceStyle.xlA1,
                     External: true);
 
-                string worksheetName = CommonFunctions.SanitizeSheetName($"{sheet.Name}_JE_{cellStr}");
+                string worksheetName = CommonFunctions.BuildDrilldownSheetName(sheet.Name, $"_JE_{cellStr}");
                 string consolidatedObject = $"{worksheetName}*{external}*{DateTime.Now:dd-MMM-yyyy hh:mm:ss tt}*JE*{fjeParams}";
 
                 var payload = new FullJournalEntryRequest

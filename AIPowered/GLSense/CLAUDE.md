@@ -9536,3 +9536,23 @@ one ran started another that overwrote them.
   only workbook 2's pane (YTD / Jan-08 / 1000); workbook 1's kept its defaults. No errors, no fallback lines.
   The script's UIA presence check reports False (the re-parented window isn't in the workbook window's UIA tree);
   judge by screenshots.
+
+## 156. Drilldown sheet names: long source sheet names cut off the drill info (14-Dec-2026, branch `11.1.3`, not committed)
+
+- **Problem:** `SanitizeSheetName` keeps the first 29 characters, so with a long source sheet name the end of
+  `{sheet}_{type}_{cell}[ +]` was lost: the cell address, the ` +` marker, and sometimes the type code. Drilldowns from
+  different cells then shared one sheet name.
+- **Fix (`GLSense.Addin.Core` only, DLL-only release):** new `CommonFunctions.BuildDrilldownSheetName(source, suffix)`.
+  The suffix stays whole; only the source sheet part is shortened to `29 - suffix.Length` (trailing space trimmed).
+  If the suffix alone is longer than 29, it falls back to the old right-end cut. Used by DD_BL, DD_JL, DD_SL and DD_FJE.
+  DD_SL's now-unused `NormalizeWorksheetName` was removed. `SanitizeSheetName` itself is unchanged (SegmentDiscoverer uses it).
+- **Effect on existing sheets:** a sheet created under the old rule isn't reused when its long-named source is drilled
+  again: one new sheet per cell, once.
+- **Verified:** build (Debug, unsigned). Reflection on the DLL: `Consolidated Balance Sheet` + `_BL_F12` ->
+  `Consolidated Balance S_BL_F12`; `+ _BL_AB1234 +` -> `Consolidated Bala_BL_AB1234 +`; short names unchanged;
+  illegal characters replaced. Not run in Excel.
+- **Same-issue sweep (pattern: drilldown sheet name built as source + suffix and cut from the right):** every
+  `SanitizeSheetName` caller: the four drilldowns above (fixed); `DDDatatoWorksheet.PrepareWorksheet` re-sanitizes an
+  already <= 29-char name (no-op); `SegmentDiscoverer` names aren't drilldown names (left). Custom drilldown and
+  submitted jobs take the name from the consolidated object, which these builders produce. FinalWorkingCode
+  11.1.3: ported (14-Dec-2026, build-verified; committed after VM testing). 11.1.1/11.1.2: OPEN, not ported.
