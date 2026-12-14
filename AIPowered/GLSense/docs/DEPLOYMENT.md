@@ -13,7 +13,7 @@ A deployment isn't just an MSI copy any more. Each add-in has two parts on the s
 | Type | When | What goes to orbitbootapp |
 |---|---|---|
 | **Full release** | The shell changed (`GLSense.dll`/`XLEdge.dll`, loader, contracts, installer), or this is a new product version | Signed MSI + `orbit-artifacts.xml` version and date + update files |
-| **DLL-only release** | Only the core changed (`*.Addin.Core`) | Update files only: the new release folder, with its `manifest.json` entry **appended** to the history file. Also the `orbit-artifacts.xml` date (step 13). The MSI stays as it is. |
+| **DLL-only release** | Only the core changed (`*.Addin.Core`) | Update files only: the new release folder, with its `manifest.json` entry **appended** to the history file. The MSI and `orbit-artifacts.xml` stay as they are (step 13). |
 
 ## Folder layout on the server (orbitbootapp)
 
@@ -106,9 +106,10 @@ XLEdge's keys are password-free `.snk` files. XLEdge's `sign_file.cmd` must be p
 10. Full release: copy the signed MSIs over `addons/glsense/OrbitGLSense.msi` and `addons/xledge/OrbitXLEdge.msi`.
 11. For each add-in, create `addons/<type>/updates/<folderName>/` and copy that build's `manifest.json` and zip into it.
 12. **Append** that build's manifest entry to `addons/<type>/updates/<type>Manifests.json`. Create the file as a one-entry array the first time. Never remove older entries. To hide an earlier fix build, set its `release` to `false`.
-13. **Always** update `orbit-artifacts.xml`, keeping the file's encoding:
-    - Set `<release_date>` (DDMMMYYYY, e.g. `05NOV2026`) in the GLSENSE / XLEDGE product block of every add-in you released.
-    - On a full release, also set `<version>`.
+13. **Full release only:** update `orbit-artifacts.xml`, keeping the file's encoding:
+    - Set `<release_date>` (DDMMMYYYY, e.g. `05NOV2026`) in the GLSENSE / XLEDGE product block of every add-in whose MSI you replaced. It is the MSI's build date.
+    - Set `<version>` to the MSI's ProductVersion.
+    - **DLL-only release: don't touch `orbit-artifacts.xml`.** `<release_date>` must always be the date of the MSI that is on the server, and a DLL-only release doesn't change the MSI. (Until 14-Dec-2026 DLL-only releases also bumped this date; that was wrong.)
 14. Commit only these files, with `git add -f`. The commit message is:
     - line 1: all OISR keys;
     - then one line per ticket, `OISR-NNNNN <Jira title>`.
