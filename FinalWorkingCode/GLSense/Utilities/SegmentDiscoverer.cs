@@ -1209,22 +1209,7 @@ namespace GLSense.Utilities
             try
             {
                 // Use Invoke to get a return value
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        // Use the passed-in cts, don't create a new one
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUtility.LogException(ex, "SegmentDiscoverer.CreateAndShowProgressWindow (inner)");
-                        return null;
-                    }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex)
             {

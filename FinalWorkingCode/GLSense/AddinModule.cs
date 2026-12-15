@@ -1176,7 +1176,13 @@ namespace GLSense
 
         private async Task HandleJournalAttachmentHyperlink(Excel.Range hyperlinkRange, CancellationToken token)
         {
-            long journalHeaderId = (long)Math.Truncate(Convert.ToDouble(hyperlinkRange.Value2, CultureInfo.InvariantCulture));
+            string journalHeaderIdText = Convert.ToString(hyperlinkRange.Value2, CultureInfo.InvariantCulture);
+            if (!double.TryParse(journalHeaderIdText, NumberStyles.Any, CultureInfo.InvariantCulture, out double parsedValue))
+            {
+                LogUtility.LogWarn($"Unable to parse journal header id from '{journalHeaderIdText}'.");
+                return;
+            }
+            long journalHeaderId = (long)Math.Truncate(parsedValue);
 
             var jsonObj = new JournalAttachments
             {
@@ -1319,11 +1325,12 @@ namespace GLSense
 
         private async Task ProcessCustomDrilldownAsync(Excel.ListObject tableObj, Excel.Range rng, string headerLabel, GLWaitWindow win, CancellationToken token)
         {
-            Excel.Workbook wb = AppState.Instance.ExcelApp.ActiveWorkbook;
+            // The clicked sheet and its workbook, not whatever is active after the awaits (AIPowered CLAUDE.md 25.2).
+            Excel.Worksheet ws = rng.Worksheet;
+            Excel.Workbook wb = ws?.Parent as Excel.Workbook;
             if (wb?.CustomXMLParts?.Count <= 0)
                 return;
 
-            Excel.Worksheet ws = AppState.Instance.ExcelApp.ActiveSheet as Excel.Worksheet;
             string xmlString = FindDrilldownXmlForSheet(wb, ws.Name);
 
             token.ThrowIfCancellationRequested();
@@ -1833,8 +1840,9 @@ namespace GLSense
             LogUtility.LogDebug($"Balance cells found with adaptive memory : {adaptiveBalanceRange?.Address}");
             try
             {
-                AppState.Instance.ExcelApp.ActiveWorkbook?.Activate();
-                Excel.Worksheet ws = AppState.Instance.ExcelApp.ActiveSheet as Excel.Worksheet;
+                // The sheet that owns the found range, not whatever is active after the scan (AIPowered CLAUDE.md 25.3).
+                Excel.Worksheet ws = adaptiveBalanceRange.Worksheet;
+                (ws?.Parent as Excel.Workbook)?.Activate();
                 ws?.Activate();
 
                 adaptiveBalanceRange.Select();
@@ -2050,6 +2058,7 @@ namespace GLSense
 
                 HttpContent content = string.IsNullOrWhiteSpace(postData) ? null : new StringContent(postData, Encoding.UTF8, "application/json");
 
+                GLWaitWindow.ReportStep("Waiting for the server: attachment download..."); // OISR-23022 (AIPowered parity)
                 HttpResponseMessage response = await client.PostAsync(strURL, content, token);
 
                 token.ThrowIfCancellationRequested();
@@ -3139,17 +3148,30 @@ namespace GLSense
             // of which side wins it.
             string loginUrlAtLogout = AppState.Instance.LoginUrl;
 
+            // XLEdge's logoff can call LogoutSession back while this logout is still running; a reset then would clear
+            // LoginToken before applogout is sent (ApiHelper reads it per request). LogoutSession leaves the state alone
+            // while this is set; LoggOff in GLSenseLogout resets it at the end (AIPowered CLAUDE.md 91).
+            _ownLogoutRunning = true;
             try
             {
-                object edgeAddin = AddinModule.GetEdgeAddinInstance();
-                edgeAddin?.GetType().InvokeMember("LogoffFromAddin", BindingFlags.InvokeMethod, null, edgeAddin, new object[] { });
+                try
+                {
+                    object edgeAddin = AddinModule.GetEdgeAddinInstance();
+                    edgeAddin?.GetType().InvokeMember("LogoffFromAddin", BindingFlags.InvokeMethod, null, edgeAddin, new object[] { });
+                }
+                catch (Exception ex)
+                {
+                    LogUtility.LogException(ex, "Exception while logging out from XLEdge via GLSense!");
+                }
+                GLSenseLogout(loginUrlAtLogout);
             }
-            catch (Exception ex)
+            finally
             {
-                LogUtility.LogException(ex, "Exception while logging out from XLEdge via GLSense!");
+                _ownLogoutRunning = false;
             }
-            GLSenseLogout(loginUrlAtLogout);
         }
+
+        private static volatile bool _ownLogoutRunning;
 
         private async void RibBroadcast_OnClick(object sender, IRibbonControl control, bool pressed)
         {
@@ -3222,6 +3244,8 @@ namespace GLSense
             AppState.Instance.Reset();
             Ribledger.Items.Clear();
             Ribledger.Text = string.Empty;
+            RibSegS.Items.Clear(); // the old cube's segment list must not stay in the ribbon (AIPowered CLAUDE.md 3)
+            RibSegS.Text = string.Empty;
             SetCubeRibbonCaption("Cube:  Select cube");
             RibbonHelper.ApplyState("LoggedOut");
         }
@@ -3279,6 +3303,11 @@ namespace GLSense
         /// </summary>
         public void LogoutSession()
         {
+            if (_ownLogoutRunning)
+            {
+                LogUtility.LogDebug("LogoutSession: GLSense's own logout is running - it resets the state when it finishes.");
+                return;
+            }
             try
             {
                 LoggOff();
@@ -3674,17 +3703,7 @@ namespace GLSense
         {
             try
             {
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex) { LogUtility.LogException(ex); return null; }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex) { LogUtility.LogException(ex); return null; }
         }

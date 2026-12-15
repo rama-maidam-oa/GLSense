@@ -162,21 +162,7 @@ namespace GLSense.Drilldowns
         {
             try
             {
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUtility.LogException(ex);
-                        return null;
-                    }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex)
             {
@@ -445,7 +431,7 @@ namespace GLSense.Drilldowns
                 ? $"_{_ddType}_" + cellStr + " +"
                 : $"_{_ddType}_" + cellStr;
 
-            return sheetName + suffix;
+            return CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
         }
 
         private static string BuildMultiStringSafe(string value, string[] journalValues)

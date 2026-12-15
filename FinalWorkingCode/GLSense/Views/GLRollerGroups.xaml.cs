@@ -83,6 +83,13 @@ namespace GLSense.Views
         }
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            // async void: an exception (Excel COM, repository) would otherwise reach the dispatcher unhandled (AIPowered parity)
+            try { await Window_LoadedCore(); }
+            catch (Exception ex) { LogUtility.LogException(ex, "GLRollerGroups.Window_Loaded"); }
+        }
+
+        private async System.Threading.Tasks.Task Window_LoadedCore()
+        {
             LogUtility.LogDebug("GLRollerGroups.Window_Loaded invoked");
 
             Microsoft.Office.Interop.Excel.Range rng = AppState.Instance.ExcelApp.ActiveCell;
@@ -96,6 +103,8 @@ namespace GLSense.Views
             if (AppState.Instance.SelectedCube != null && AppState.Instance.SelectedLedger != null)
             {
                 LogUtility.LogDebug($"GLRollerGroups.Window_Loaded: loading segments for CubeId={AppState.Instance.SelectedLedger.CubeId}, LedgerId={AppState.Instance.SelectedLedger.LedgerId}");
+                // Open on the segment picked in the ribbon (RibSegS), like Segment Values (AIPowered CLAUDE.md 28).
+                vm.SegmentPickedIndex = AppState.Instance.SegmentPickedIndex;
                 await vm.LoadSegmentsAsync(AppState.Instance.SelectedLedger.CubeId, AppState.Instance.SelectedLedger.LedgerId);
             }
             else

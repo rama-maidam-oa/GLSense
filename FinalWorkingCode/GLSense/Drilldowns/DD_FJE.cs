@@ -103,7 +103,7 @@ namespace GLSense.Drilldowns
                     ReferenceStyle: Excel.XlReferenceStyle.xlA1,
                     External: true);
 
-                string worksheetName = CommonFunctions.SanitizeSheetName($"{sheet.Name}_JE_{cellStr}");
+                string worksheetName = CommonFunctions.BuildDrilldownSheetName(sheet.Name, $"_JE_{cellStr}");
                 string consolidatedObject = $"{worksheetName}*{external}*{DateTime.Now:dd-MMM-yyyy hh:mm:ss tt}*JE*{fjeParams}";
 
                 var payload = new FullJournalEntryRequest
@@ -347,21 +347,7 @@ namespace GLSense.Drilldowns
         {
             try
             {
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUtility.LogException(ex);
-                        return null;
-                    }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex)
             {

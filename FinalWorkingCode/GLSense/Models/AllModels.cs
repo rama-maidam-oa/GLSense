@@ -724,6 +724,9 @@ namespace GLSense.Models
     }
     public class SegmentValueModel : INotifyPropertyChanged
     {
+        // Shown when a control lists the item without a template (AIPowered parity).
+        public override string ToString() => SegmentValue;
+
         // Basic fields
 
         public long Id { get; set; }

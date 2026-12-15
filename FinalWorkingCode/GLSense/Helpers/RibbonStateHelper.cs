@@ -192,7 +192,7 @@ namespace GLSense.Helpers
 
                 SetControlVisible("RibLogin", true);
                 SetControlVisible("RibLogout", false);
-                SetControlPressed("RibDebug", false);
+                SetControlPressed("RibDebug", AppState.Instance.DebugLogs); // Debug survives logout (AppState.Reset keeps it)
                 SetControlPressed("RibLiveCalc", false);
                 SetControlPressed("RibAsFormula", false);
                 SetControlPressed("RibSnapWorksheet", false);

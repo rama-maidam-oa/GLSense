@@ -15,7 +15,7 @@ namespace GLSense.Views
     /// Configurator's Journal Line Attributes filter. Ok returns the filter text in <see cref="FilterText"/>,
     /// ordered by attribute number, e.g. ATTRIBUTE1=AGENCY|ATTRIBUTE2='Sheet1'!$B$2.
     /// </summary>
-    public partial class GLJournalLineAttributes : DpiAwareWindow
+    public partial class GLJournalLineAttributes : DpiAwareWindow, GLSense.Interfaces.IWarningHost // ExcelRefEditControl wires its cell selection only inside one (AIPowered 150)
     {
         private readonly List<JournalLineAttributeRow> _rows;
         private readonly string _balanceCell;
@@ -52,6 +52,11 @@ namespace GLSense.Views
             _rows.Sort((a, b) => a.Number.CompareTo(b.Number));
             lstAttributes.ItemsSource = _rows;
             LogUtility.LogDebug($"GLJournalLineAttributes.ctor: rows={_rows.Count}, filter={currentFilterText}");
+        }
+
+        public void CellSelectionWarning(string message)
+        {
+            AppOverlayControl.ShowWarning(message);
         }
 
         private void BtnClearRow_Click(object sender, RoutedEventArgs e)

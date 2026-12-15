@@ -124,6 +124,7 @@ namespace GLSense.Views
         /// <summary>Shows <paramref name="message"/> as the step text of the open wait window, if there is one.</summary>
         internal static void ReportStep(string message)
         {
+            AppOverlay.ReportBusyStep(message); // also an open busy overlay (login, cube, Process window...)
             var win = _current;
             if (win == null || string.IsNullOrWhiteSpace(message)) return;
             try { _ = win.Dispatcher.InvokeAsync(() => { if (!win._isClosing) win.SetProcessMessage(message); }); }

@@ -9557,6 +9557,19 @@ one ran started another that overwrote them.
   submitted jobs take the name from the consolidated object, which these builders produce. FinalWorkingCode
   11.1.3: ported (14-Dec-2026, build-verified; committed after VM testing). 11.1.1/11.1.2: OPEN, not ported.
 
+## 157. FinalWorkingCode 11.1.3 parity check (14-Dec-2026)
+
+Every entry here was checked against FWC 11.1.3's code. Missing and now ported there (see its CLAUDE.md "Parity port
+from AIPowered 11.1.3"): 121 (ordinal segment order), 123 (segment values used as given), 116 (GetDailyRate logged out),
+24.4 (default currency ledger), 140 (DPI context scoped), 156 (drilldown sheet names). Not applicable: 30 (no
+SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 note). VM-verified and committed in FWC 11.1.3 on 15-Dec-2026.
+- **Follow-up (same day), code-level audit:** all shared files compared in code; FWC 11.1.3 received the items listed in its
+  CLAUDE.md "Parity port from AIPowered 11.1.3, part 2". In AIPowered itself: the Segment window Hierarchy list now sorts by
+  character code (`SegmentSelectorViewModel`), matching the value list (SQLite binary) and Next/Previous. Found while
+  comparing, open here: the host un-presses RibDebug on logout while `AppState.Reset` keeps `DebugLogs` (FWC fixed by showing
+  `DebugLogs`; AIP's fix is in the host, needs an MSI); `DD_JL` hard-codes "JL" when writing the sheet where FWC passes
+  `_ddType` (BLDD_SL/BLDD_UF via the journal path); the `ShowConfirmToastAsync` thread note above.
+
 ## 158. Installer-aware updates: reload vs. reinstall the MSI (14-Dec-2026, branch `11.1.3`)
 
 - **Why:** QA couldn't tell when a fix needs a full MSI reinstall and when Reload is enough. Every DLL zip is a whole

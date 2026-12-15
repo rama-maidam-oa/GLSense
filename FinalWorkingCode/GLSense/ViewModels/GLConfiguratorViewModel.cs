@@ -719,6 +719,10 @@ namespace GLSense.ViewModels
                 || string.Equals(bt, AppConstants.BalanceTypeJEDU, StringComparison.OrdinalIgnoreCase);
         }
         private readonly Dispatcher _dispatcher;
+
+        // The ledger this load's Currencies were fetched for; the default currency is matched against it, not the
+        // ribbon's AppState.SelectedLedger, which can differ (AIPowered CLAUDE.md 24.4).
+        private LedgerRecord? _activeLedger;
         // Field-change coalescing helpers
         private readonly object _fieldChangeLock = new object();
         private bool _fieldChangeScheduled = false;
@@ -910,6 +914,7 @@ namespace GLSense.ViewModels
                 LogUtility.LogWarn("GLConfiguratorViewModel.LoadConfiguratorAsync: ledger is null, aborting configurator load.");
                 return;
             }
+            _activeLedger = ledger;
 
             bool isDefaultsReset = FuncArgs == null && FuncValues == null;
             long? currentCubeId = AppState.Instance.SelectedCube?.CubeId;
@@ -1160,7 +1165,7 @@ namespace GLSense.ViewModels
                 ApplyDefaultLedgerSelection();
                 ActivityField.ComboValue = Activities.FirstOrDefault(a => a.DisplayName == "NET");
                 BalanceTypeField.ComboValue = BalanceTypes.FirstOrDefault(b => b.Name == AppConstants.BalanceTypePTD);
-                CurrencyField.ComboValue = Currencies.FirstOrDefault(c => c.CurrencyCode == AppState.Instance.SelectedLedger.CurrencyCode);
+                CurrencyField.ComboValue = Currencies.FirstOrDefault(c => c.CurrencyCode == _activeLedger?.CurrencyCode);
                 CurrencyTypeField.ComboValue = CurrencyTypes.FirstOrDefault(c => c.Name == AppConstants.CurrencyTypeTotal);
                 ActualFlagField.ComboValue = ActualFlags.FirstOrDefault(a => a.Name == AppConstants.ActivityFlagActual);
                 IsSignChecked = false;
@@ -1170,6 +1175,8 @@ namespace GLSense.ViewModels
             catch (Exception ex)
             {
                 LogUtility.LogException(ex, "GLConfiguratorViewModel.ApplyDefaultSelections");
+                // A failure here stops partway, leaving later fields blank: tell the user (AIPowered CLAUDE.md 2.5).
+                ShowWarningAction?.Invoke("Some default values could not be applied automatically. Please check/select the fields manually.");
             }
         }
 
@@ -3617,11 +3624,11 @@ namespace GLSense.ViewModels
         // plain text (IsRealRange on it is false, so Process* naturally treats it as
         // ComboValue-mode - exactly like today's "read an existing formula with a literal
         // argument" path).
-        private (string Arg, string Val) ResolveSavedField(string? combo, string? refValue)
+        private (string Arg, string Val) ResolveSavedField(string? combo, string? refValue, bool asDate = false)
         {
             if (refValue is not null && refValue.Trim().Length > 0)
             {
-                var resolved = GetRangeValueSafe(refValue) ?? string.Empty;
+                var resolved = GetRangeValueSafe(refValue, asDate) ?? string.Empty; // Start/End Date: a date cell reads as a date (AIPowered 141)
                 return (refValue, resolved);
             }
 
@@ -3658,8 +3665,8 @@ namespace GLSense.ViewModels
                 btText.Equals(AppConstants.BalanceTypeJEDP, StringComparison.OrdinalIgnoreCase) ||
                 btText.Equals(AppConstants.BalanceTypeJEDU, StringComparison.OrdinalIgnoreCase))
             {
-                var (startArg, startVal) = ResolveSavedField(config.StartDateCombo, config.StartDateRef);
-                var (endArg, endVal) = ResolveSavedField(config.EndDateCombo, config.EndDateRef);
+                var (startArg, startVal) = ResolveSavedField(config.StartDateCombo, config.StartDateRef, asDate: true);
+                var (endArg, endVal) = ResolveSavedField(config.EndDateCombo, config.EndDateRef, asDate: true);
                 periodArg = $"{startArg}~{endArg}";
                 periodVal = $"{startVal}~{endVal}";
             }
@@ -3785,6 +3792,11 @@ namespace GLSense.ViewModels
         public void WriteFormulaToCell(Microsoft.Office.Interop.Excel.Range rng)
         {
             LogUtility.LogDebug("GLConfiguratorViewModel.WriteFormulaToCell: entry");
+            if (rng == null)
+            {
+                LogUtility.LogWarn("GLConfiguratorViewModel.WriteFormulaToCell: rng is null, aborting formula write.");
+                return;
+            }
             try
             {
                 var formulaArgs = BuildFormulaArguments();

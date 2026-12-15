@@ -95,16 +95,9 @@ namespace GLSense.Drilldowns
         {
             try
             {
-                WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    Win = new GLWaitWindow(cts);
-                    Win.SetExcelOwner((IntPtr)ExcelApp.Hwnd);
-                    using (DpiAwarenessHelper.SetPerMonitorAware()) // OISR-23017: create the window Per-Monitor-V2
-                    {
-                        Win.Show();
-                    }
-                    Win.StartMonitoring();
-                });
+                // Own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114). The progress thread is
+                // Per-Monitor-V2 for its lifetime, so the window is created DPI-aware (OISR-23017).
+                Win = ProgressWindowHost.Show(cts);
 
                 await UpdateProgressWindow("Getting dependent formulas", "Processing request...");
             }
@@ -121,6 +114,7 @@ namespace GLSense.Drilldowns
             // Fire-and-forget: progress UI update only. Do not introduce a
             // suspend point here — callers proceed to touch Excel COM objects
             // immediately after awaiting this method.
+            if (Win == null) return Task.CompletedTask; // no progress window (creation failed)
             _ = Win.Dispatcher.InvokeAsync(() => Win.SetProcessTitle(title));
             _ = Win.Dispatcher.InvokeAsync(() => Win.SetProcessMessage(message));
             return Task.CompletedTask;

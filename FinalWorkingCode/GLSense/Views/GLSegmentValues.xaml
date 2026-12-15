@@ -248,7 +248,7 @@
                                                     <Setter Property="ToolTip">
                                                         <Setter.Value>
                                                             <ToolTip Style="{StaticResource SimpleBrowserToolTip}">
-                                                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap"/>
+                                                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" MaxWidth="300"/>
                                                             </ToolTip>
                                                         </Setter.Value>
                                                     </Setter>

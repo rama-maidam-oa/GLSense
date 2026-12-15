@@ -77,7 +77,7 @@
                                 <local:ExcelRefEditControl Grid.Column="2" Style="{StaticResource CompactRefEditControl}"
                                                            Text="{Binding Reference, Mode=TwoWay}"
                                                            IsEnabled="{Binding IsReferenceEnabled}"
-                                                           TagName="Journal Line Attribute"/>
+                                                           TagName="{Binding Label}"/>
                                 <Button Grid.Column="3" Margin="4,0,0,0" Padding="4" Background="Transparent" BorderThickness="0"
                                         Cursor="Hand" Foreground="#6C757D" Click="BtnClearRow_Click" ToolTip="Clears this attribute.">
                                     <iconPacks:PackIconFontAwesome Kind="XmarkSolid" Width="12" Height="12"/>

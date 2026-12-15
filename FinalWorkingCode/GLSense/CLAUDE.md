@@ -1707,3 +1707,92 @@ The last piece left out of parts 1-2. Ported from AIPowered 11.1.3 (its CLAUDE.m
   ERROR lines. Uncached PTD shows "Click Refresh...", cached YTD shows the values. The `#CALC!` was never reproduced on
   the VM before the fix either, so its removal is inferred, not proven. Sheet refresh not covered: the server rejects
   this test sheet (`$G$40 ... comma separated values`, server-side). Configurator insert with Live Calc not covered.
+
+## `Utilities\CommonFunctions.cs` / `Drilldowns\DD_BL.cs` / `DD_JL.cs` / `DD_SL.cs` / `DD_FJE.cs` (long source sheet names cut off the drill info in drilldown sheet names)
+
+- **Problem:** `SanitizeSheetName` keeps the first 29 characters, so with a long source sheet name the end of
+  `{sheet}_{type}_{cell}[ +]` (cell address, ` +`, sometimes the type code) was lost and drilldowns from different cells
+  shared one sheet.
+- **Fix:** new `CommonFunctions.BuildDrilldownSheetName(source, suffix)`. It keeps the suffix whole and shortens only the source
+  part (if the suffix alone is over 29, it does the old right-end cut). Used by DD_BL, DD_JL, DD_SL, DD_FJE; DD_SL's unused
+  `NormalizeWorksheetName` was removed. `SanitizeSheetName` is unchanged (SegmentDiscoverer). Existing sheets made under the old
+  rule aren't reused when drilled from the same cell again (one new sheet, once).
+- **Status:** 11.1.3 only, ported from AIPowered 11.1.3 (its fix log section 156; logic verified there by reflection).
+  Build-verified (Debug, unsigned). Not run in Excel. Not on 11.1.1/11.1.2.
+- **Same-issue sweep:** same callers as AIPowered; `DDDatatoWorksheet.PrepareWorksheet` re-sanitize is a no-op.
+
+## Parity port from AIPowered 11.1.3 (14-Dec-2026, 11.1.3 only; committed 15-Dec-2026 after VM testing)
+
+A check of every AIPowered 11.1.3 fix-log entry against this code found these missing; ported as in AIPowered:
+- **`GLSenseExcelFunctions.cs` - Next/Previous segment order (AIP 121):** `GetFilteredSegments` sorted with the culture
+  comparison, which puts symbols first: `~118` was the FIRST value (Next = first account, Previous = #GETTING_DATA). Now
+  `StringComparer.Ordinal` (digits < capitals < lower case < `~`, like Oracle BINARY).
+- **`GLSenseExcelFunctions.cs` - segment values used as given (AIP 123):** Desc, Enabled/Summary flag, AccountType and DFF
+  stripped `--`/trailing `~` before the lookup, so a real value `118~` was looked up as `118`. New
+  `ResolveSegmentValueText`: exact value first, markers stripped only when it doesn't exist; no lookup for values without a
+  marker. AccountType (segment by position) checks every segment; DFF resolves the segment name only when needed.
+- **`GLSenseExcelFunctions.cs` - GetDailyRate logged out (AIP 116):** returned the cached rate as text (cell format
+  ignored); now `GetResultValue(...)` like GetBalance. AccountType/DFF keep text by design.
+- **`ViewModels\GLConfiguratorViewModel.cs` - default currency (AIP 24.4):** matched against the ribbon's
+  `AppState.SelectedLedger` instead of the ledger `LoadConfiguratorAsync` loaded Currencies for; new `_activeLedger`.
+- **`Utilities\WpfAppManager.cs` - DPI context (AIP 140):** Per-Monitor-V2 was set on Excel's thread and never restored.
+  Now only around `new Application()`. Checked first: every window HWND is created inside its own
+  `SetPerMonitorAware()` scope (DpiAwareWindow show helpers, CommonFunctions message, precedents window, WebView2 popup,
+  loading placeholder, progress thread); the snapshot save dialog is a WinForms common dialog.
+- **Not ported:** AIP 30 (checkbox gap in the multi-select dropdown) - caused by AIP's implicit `SafeCheckBoxTemplate`,
+  which this codebase doesn't have; the default CheckBox template here already spaces the text.
+- **Open, decision:** the segment picker list (`SegmentSelectorViewModel.cs:524`) still sorts by culture in both codebases,
+  so it shows `~118` first while Next/Previous treat it as last.
+- **Status:** build-verified (Debug, unsigned). The UDF logic is a copy of AIPowered's (verified there); not run in Excel.
+
+## Parity port from AIPowered 11.1.3, part 2: code-level audit (14-Dec-2026, 11.1.3 only; committed 15-Dec-2026 after VM testing)
+
+Every file pair shared with AIPowered 11.1.3 (and AIP-only files whose logic lives here under another name) was compared
+in code, not only by fix log. Ported (AIP section in brackets where one exists):
+- **Logout** (`AppState.cs`, `AddinModule.cs`, `RibbonStateHelper.cs`): `Reset()` no longer nulls `JournalDictionary`
+  (used without a null check - attachment links after logout + login threw) or clears `DebugLogs` (AIP 39); it clears the
+  dictionary and sets `SegmentPickedIndex = -1`. Logged-out ribbon shows RibDebug as `DebugLogs` (was always unpressed).
+  `LoggOff` also clears RibSegS items/text (AIP 3). `RibLogout_OnClick` sets `_ownLogoutRunning` for the whole logout;
+  XLEdge's `LogoutSession` callback does nothing while it is set, so it can't clear `LoginToken` before `applogout` (AIP 91).
+- **Segment windows**: Rollup Groups opens on the ribbon's segment (`SegmentPickedIndex`, bounds-checked) (AIP 28);
+  `Window_Loaded`/`CmbHierarchy_LostFocus` (`async void`) in GLSegmentRef/GLSegmentValues/GLRollerGroups catch and log;
+  SegmentSelectorViewModel checks a referenced cell's values (warns on empty/unknown, mirrors valid values), clears Value
+  when the reference is cleared, and keeps Reference first in `UpdateRefWindowState` (AIP 26.5/26.7); the Hierarchy list
+  sorts by character code; `DataRepository.SegmentValuesHierarchyExists` looked up the cache by the node's parent instead of
+  its own value (cache rows are stored with parent = the expanded node), so hierarchies were refetched or found empty.
+- **Balance Configurator**: warning when default selections fail (AIP 2.5); saved-config Start/End Date references read as
+  dates (AIP 141); `WriteFormulaToCell` null guard; Saved Configurations tooltips (AIP 44.9); date text vertically centred.
+- **Windows**: Escape closes a window on the bubbling KeyDown only if nothing handled it, so an open dropdown/cell edit no
+  longer closes the dialog (AIP 5); GLJobsMonitor handlers catch and log; GLJournalLineAttributes implements IWarningHost
+  with per-row TagName (AIP 150); Rollup Groups/Insert LOVs reference boxes use `TagName=` (was `Tag=`, ignored);
+  GLSegmentRef search tooltip; Segment Values description tooltip wraps; Server Configuration: incomplete-row check first,
+  "There are no changes for add or update." when nothing changed, success toasts, status line = configuration count.
+- **Progress / server waits**: DD_BL/JL/SL/FJE/ExcelPrecedents, DrillCellHighlighter, Periods/Segment Discoverer and the
+  AddinModule wait window (ledger switch, reset, highlight, custom drilldown, row hide/unhide...) use `ProgressWindowHost`
+  (own UI thread) (AIP 114); `GLWaitWindow.ReportStep` also sets an open busy overlay's step line (AIP 143); step text on the
+  attachment and job-output downloads.
+- **Smaller**: custom drilldown and Highlight use the clicked/found range's sheet, not the active one (AIP 25.2/25.3); a
+  non-numeric journal attachment cell is logged and skipped; Next/Previous segment returns #GETTING_DATA on an exception;
+  `SheetExistsAsync` returns false with no workbook; `SanitizeSheetName` reads the workbook only for a blank name (24.2);
+  `SegmentValueModel.ToString()`.
+- **Not ported**: AIP host/AppDomain/hot-reload/installer items, AIP-only windows (GLSegmentManager, docked pane host),
+  visual theme differences; GLSegmentRef's outer ScrollViewer layout (structural XAML, AIP 9.2 shape) - left for a decision.
+- **Known risk, both codebases**: `GLWaitWindow.ShowConfirmToastAsync` ends with `ConfigureAwait(false)`; with the window on
+  the progress thread, DD_BL's and BalanceRefresh's "not compatible" prompt (Version Check on) resume on that thread and make
+  their following Excel calls cross-apartment. Same as AIPowered; not changed.
+- **Status**: build-verified (Debug, unsigned). VM-verified 15-Dec-2026 (with OISR-23133): A-EscapeCombo, Threading-LedgerRefresh and OISR-23022-Drill pass, no add-in errors, Excel exits normally.
+
+## OISR-23133: Account Assignment reference holding a range rejected as "not found" (15-Dec-2026, 11.1.3 only)
+
+- **Reported (QA02):** a cell reference holding `~118|1140` for the Account segment showed `'~118|1140' not found in
+  segment 'Account'.`
+- **Cause:** `SegmentSelectorViewModel.ValidateAndApplyReferenceValue` (from the uncommitted parity port above) looked up
+  each `,` piece as one exact value, ignoring the markers the window writes: `a|b` (range), leading `--` (exclude / NOT
+  BETWEEN), trailing `~` (non-summary).
+- **Fix:** new `FindUnknownReferenceValues` splits each piece on `|` and checks each bound as given, then without a leading
+  `--`, then also without a trailing `~`; the warning names only unknown bounds. `seg.Value` keeps the original text.
+- **Branches:** 11.1.1/11.1.2 never validate the referenced cell, so they can't show this error - nothing to change there.
+- **Same-issue sweep:** the other reference validators only see periods or dates (AIPowered section 104). AIPowered 11.1.3
+  fixed the same way (its section 161).
+- **Status:** build-verified; harness on the compiled DLL: `~118|1140`, `--1000|--2000`, `--1000`, `1000~`, `~118`,
+  `--~118`, `1000,1100|1140` accepted; `9999|1140` -> `9999`. Not run in Excel.

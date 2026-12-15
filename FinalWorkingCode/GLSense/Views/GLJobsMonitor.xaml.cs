@@ -88,6 +88,11 @@ namespace GLSense.Views
                 await vm.LoadJobsAsync();
                 LogUtility.LogDebug("GLJobsMonitor.Window_Loaded: LoadJobsAsync completed");
             }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
+            }
             finally
             {
                 _actionInProgress = false;
@@ -113,6 +118,11 @@ namespace GLSense.Views
                 await vm.RefreshJobsAsync();
                 LogUtility.LogDebug("GLJobsMonitor.BtnRefresh_Click: RefreshJobsAsync completed");
             }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
+            }
             finally
             {
                 _actionInProgress = false;
@@ -132,6 +142,11 @@ namespace GLSense.Views
                 await vm.DownloadLogsAsync();
                 LogUtility.LogDebug("GLJobsMonitor.BtnDownloadLogs_Click: DownloadLogsAsync completed");
             }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
+            }
             finally
             {
                 _actionInProgress = false;
@@ -150,6 +165,11 @@ namespace GLSense.Views
             {
                 await vm.DownloadOutputsAsync();
                 LogUtility.LogDebug("GLJobsMonitor.BtnDownloadOutputs_Click: DownloadOutputsAsync completed");
+            }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
             }
             finally
             {
@@ -201,6 +221,11 @@ namespace GLSense.Views
                 await vm.DeleteSelectedAsync();
                 LogUtility.LogDebug("GLJobsMonitor.BtnDelete_Click: DeleteSelectedAsync completed");
             }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
+            }
             finally
             {
                 _actionInProgress = false;
@@ -219,6 +244,11 @@ namespace GLSense.Views
             {
                 await vm.DeleteAllAsync();
                 LogUtility.LogDebug("GLJobsMonitor.BtnDeleteAll_Click: DeleteAllAsync completed");
+            }
+            catch (Exception ex)
+            {
+                // async void: anything escaping here would reach Excel's dispatcher unhandled (AIPowered parity)
+                LogUtility.LogException(ex, "GLJobsMonitor action");
             }
             finally
             {

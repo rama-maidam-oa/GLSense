@@ -66,22 +66,7 @@ namespace GLSense.Drilldowns
             try
             {
                 // Use Invoke to get a return value
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        // Use the passed-in cts, don't create a new one
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUtility.LogException(ex);
-                        return null;
-                    }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex)
             {
@@ -268,11 +253,11 @@ namespace GLSense.Drilldowns
             Token.ThrowIfCancellationRequested();
 
             string sheetName = balanceRange.Worksheet.Name;
-            string worksheetName = totalCount > 1
-                ? $"{sheetName}_{ddType}_{currentCell} +"
-                : $"{sheetName}_{ddType}_{currentCell}";
+            string suffix = totalCount > 1
+                ? $"_{ddType}_{currentCell} +"
+                : $"_{ddType}_{currentCell}";
 
-            worksheetName = CommonFunctions.SanitizeSheetName(worksheetName);
+            string worksheetName = CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
 
             return new DrilldownInfo
             {
