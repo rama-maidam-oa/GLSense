@@ -9645,3 +9645,21 @@ one ran started another that overwrote them.
   Both work in a normal or an elevated shell run as the same user.
 - **Trade-off (accepted):** the private strong-name keys are in the repo without a password, as XLEdge's already were.
   Publisher trust still comes from the DigiCert Authenticode signature, which is unchanged.
+
+## 161. Account Assignment reference holding a range rejected as "not found" (OISR-23133, 15-Dec-2026, branch `11.1.3`)
+
+- **Reported (QA02, after the first analysis):** in the Account Assignments window, a cell reference holding `~118|1140`
+  for Account showed `'~118|1140' not found in segment 'Account'.` (log 15-Dec 12:43:48). The original D9/E9 difference
+  was the formula form (D9 had one reference for all segments without `;`), answered on the ticket.
+- **Cause:** `SegmentSelectorViewModel.ValidateAndApplyReferenceValue` (section 26.5) looked up each `,` piece as one exact
+  value and ignored the markers the window itself writes: `a|b` (range), leading `--` (exclude / NOT BETWEEN), trailing `~`
+  (non-summary).
+- **Fix:** new `FindUnknownReferenceValues` splits each piece on `|` and checks each bound as given (keeps real values like
+  `~118`), then without a leading `--`, then also without a trailing `~`. The warning names only unknown bounds;
+  `seg.Value` keeps the original text, so the right grid shows the range.
+- **Same-issue sweep (pattern: reference value checked as one exact value, ignoring segment markers):** the other
+  reference validators (`PeriodsDiscoverer`, date view models) only see periods/dates (section 104). FinalWorkingCode:
+  the same method exists only in the uncommitted 11.1.3 parity port - fixed there; 11.1.1/11.1.2 don't validate the
+  referenced cell at all.
+- **Status:** build-verified; harness on the compiled DLLs (both trees): `~118|1140`, `--1000|--2000`, `--1000`, `1000~`,
+  `~118`, `--~118`, `1000,1100|1140` accepted; `9999|1140` -> `9999`; `abc` -> `abc`. Not run in Excel.

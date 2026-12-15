@@ -1288,7 +1288,7 @@ namespace GLSense.Addin.Core.ViewModels
                 _allSegmentValues.Select(v => v.SegmentValue),
                 StringComparer.OrdinalIgnoreCase);
 
-            var invalid = candidates.Where(c => !validValues.Contains(c)).ToList();
+            var invalid = FindUnknownReferenceValues(candidates, validValues);
             if (invalid.Count > 0)
             {
                 ShowWarningAction?.Invoke($"'{string.Join(", ", invalid)}' not found in segment '{seg.SegmentName}'.");
@@ -1300,6 +1300,24 @@ namespace GLSense.Addin.Core.ViewModels
             // a manual selection would, populating the right-hand grid too; UpdateRefWindowState's
             // Reference-first check (above) keeps the Value box itself disabled afterward.
             seg.Value = string.Join(",", candidates);
+        }
+
+        // OISR-23133: a piece may be a range "a|b" (BETWEEN), carry a leading "--" (exclude /
+        // NOT BETWEEN) or a trailing "~" (non-summary), as this window writes them. Each bound
+        // is checked as given first (a real value like "~118"), then without those markers.
+        // Returns the bounds that match no segment value.
+        private static List<string> FindUnknownReferenceValues(IEnumerable<string> candidates, HashSet<string> validValues)
+        {
+            var unknown = new List<string>();
+            foreach (var bound in candidates.SelectMany(c => c.Split('|')).Select(b => b.Trim()))
+            {
+                if (bound.Length == 0 || validValues.Contains(bound)) continue;
+                var stripped = bound.StartsWith("--", StringComparison.Ordinal) ? bound.Substring(2) : bound;
+                if (validValues.Contains(stripped)) continue;
+                if (stripped.EndsWith("~", StringComparison.Ordinal) && validValues.Contains(stripped.Substring(0, stripped.Length - 1))) continue;
+                unknown.Add(bound);
+            }
+            return unknown;
         }
 
         // Splits a resolved cell value into individual segment-value tokens. Handles a
