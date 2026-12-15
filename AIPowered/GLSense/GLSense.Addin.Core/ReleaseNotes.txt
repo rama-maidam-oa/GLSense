@@ -1,4 +1,4 @@
-OISR-23133: In Account Assignments, a cell reference holding an account range (such as ~118|1140), an excluded value or a non-summary value is accepted instead of showing "not found"
+OISR-23133: In Account Assignments, a cell reference holding an account range (such as ~118 to 1140), an excluded value or a non-summary value is accepted instead of being reported as not found
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
