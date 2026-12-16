@@ -1564,3 +1564,14 @@ there.**
   ERROR lines. Uncached PTD shows "Click Refresh...", cached YTD shows the values. The `#CALC!` was never reproduced on
   the VM before the fix either, so its removal is inferred, not proven. Sheet refresh not covered: the server rejects
   this test sheet (`$G$40 ... comma separated values`, server-side). Configurator insert with Live Calc not covered.
+
+## OISR-23149: System.Text.Json and its sibling packages -> 10.0.16 (security, 16-Dec-2026)
+
+- **Why:** GHSA-jhxf-6qff-p2jg / CVE-2026-128145 (.NET denial of service) affects System.Text.Json 10.0.0-10.0.15.
+- **Change (commit `b796cad`, branch `11.1.2`):** `GLSense.csproj` System.Text.Json and System.Text.Encodings.Web 10.0.16
+  (System.IO.Pipelines and Microsoft.Bcl.AsyncInterfaces follow as dependencies); `GLSenseSetup\OrbitGLSense.vdproj` the four
+  assembly entries 10.0.0.16; `app.config` the two stale 8.0 binding redirects (8.0.0.5 / 8.0.0.0, never shipped) now
+  10.0.0.16. Supporting packages (System.Memory 4.6.3, Buffers 4.6.1, Tasks.Extensions 4.6.3, ValueTuple 4.6.2) already
+  meet 10.0.16's needs.
+- **Status:** Debug build OK, no vulnerability warning, bin DLLs 10.0.0.16. Not run in Excel. Ships only with a new MSI
+  (uninstall + reinstall); not deployed.
