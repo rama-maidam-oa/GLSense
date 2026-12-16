@@ -117,7 +117,7 @@ namespace GLSense.Utilities
                 // 🔒 Enforce strong crypto (defense-in-depth)
                 if (!IsStrongCertificate(cert2))
                 {
-                    LogUtility.LogError("Certificate rejected: weak signature or key length");
+                    LogUtility.LogError($"Certificate rejected: weak signature or key length (key {cert2.PublicKey.Oid.FriendlyName}, signature {cert2.SignatureAlgorithm.FriendlyName})");
                     return false;
                 }
 
@@ -168,11 +168,14 @@ namespace GLSense.Utilities
         }
         private static bool IsStrongCertificate(X509Certificate2 cert)
         {
-            // RSA < 2048 bits → reject
-            if (cert.PublicKey.Key is System.Security.Cryptography.RSA rsa &&
-                rsa.KeySize < 2048)
+            // Key: RSA >= 2048 bits or ECDSA >= 256 bits; any other key type is rejected. (cert.PublicKey.Key throws
+            // NotSupportedException for an EC key on .NET Framework, which rejected every ECDSA certificate.)
+            using (RSA rsa = cert.GetRSAPublicKey())
+            using (ECDsa ecdsa = rsa == null ? cert.GetECDsaPublicKey() : null)
             {
-                return false;
+                bool strongKey = rsa != null ? rsa.KeySize >= 2048 : ecdsa != null && ecdsa.KeySize >= 256;
+                if (!strongKey)
+                    return false;
             }
 
             // Reject weak signature algorithms
