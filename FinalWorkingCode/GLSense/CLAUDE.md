@@ -1575,3 +1575,42 @@ there.**
   meet 10.0.16's needs.
 - **Status:** Debug build OK, no vulnerability warning, bin DLLs 10.0.0.16. Not run in Excel. Ships only with a new MSI
   (uninstall + reinstall); not deployed.
+
+## OISR-22975 / OISR-22976: faster Sheet/Book Refresh and Snapshot, ported from 11.1.3 for the 11.1.2 POC (16-Dec-2026)
+
+- **What:** FWC 11.1.3 `43fb5b3` ("AIPowered 11.1.3 parity port, part 3" in 11.1.3's fix log) cherry-picked onto
+  `11.1.2`: Sheet/Book Refresh and Snapshot read the GetBalance calls from the workbook and send them to
+  `/sheet-balances-json` (one request per worksheet, up to 4 in parallel, gzip with plain-JSON fallback on HTTP 400/415)
+  instead of zip-uploading the workbook to `/sheet-balances` (OISR-22975); Snapshot rewrites the saved copy with OpenXML
+  instead of a hidden second Excel and deletes the copy if the snapshot fails (OISR-22976); refresh/snapshot progress
+  window on its own UI thread (`ProgressWindowHost`); bounded debug-log buffer. New files `BulkRefreshProcess.Json.cs`,
+  `SnapshotOpenXml.cs`, `ProgressWindowHost.cs` (framework assemblies only, no new package for the MSI).
+- **Merge:** one conflict, `GLSense_GetBalance` (11.1.2 already has OISR-23100). Resolved to 11.1.3's body exactly
+  (cache / batch / server routing from OISR-23100, one debug line per call from the port). `ToBalanceResult`'s own
+  debug line removed as on 11.1.3 (every caller logs through `Describe`; it was two lines per call with Debug on).
+- **Regression review (16-Dec-2026, code reading):** cache keys - the refresh and the UDF both use
+  `BuildGetBalanceKey`; `ValidateInputs` (run only by the UDF) fills null/Missing values only and the builder never
+  leaves one, so the keys agree. Write-back (step 5 Dirty/Calculate under `BatchCalcScope`, `HandleBatchCalculation`
+  -> `UpdateCache` with E7) and Range refresh / Configurator insert / logged-out cache paths are unchanged.
+  `CalculatedBalances` keeps the columns the Adaptive Memory highlight and sheet reset read (`excelSheet` = plain
+  sheet name, `excelCell` = `$C$5`, which `ParseExcelCell` accepts; `cache`). Snapshot still converts the other GLSense
+  formulas to values and does not touch the live workbook's cache, as before. Submit Snapshot (server job) keeps its
+  own zip upload; only its checks moved before the window. The JSON client uses the old upload client's TLS/proxy/
+  certificate settings. Progress window thread is Per-Monitor-V2 (OISR-23017). Open for a live run: an argument 1-11
+  that references an EMPTY cell is skipped by the refresh (its cell shows "Click Refresh..." if the UDF receives ""
+  there rather than Missing); a snapshot of an `.xlsb`/`.xls` source (`SaveCopyAs` keeps the source format under the
+  `.xlsx` name, so the OpenXML step fails and the copy is deleted - the old hidden-Excel step likely failed too);
+  protected sheets (extraction reads `.Formula` via `SpecialCells`, as step 5 already did).
+- **Also ported:** 11.1.3's OISR-22982 follow-up (`c37a620`) to the new JSON path: a balance with no segment values is
+  not sent (the server rejects the whole sheet's request for it, HTTP 400 "balSegments is null"); it stays
+  "Click Refresh...". 11.1.2 had the rest of OISR-22982 but not this, because it had no JSON path.
+- **Not ported (other tickets):** OISR-23074 journal line filter `inputFormula` handling in the JSON path, the FJE
+  drilldown, ProgressWindowHost for the drilldown windows, the Escape-key change - the remaining differences from
+  11.1.3 in these files are only those.
+- **Prerequisites checked present on 11.1.2:** C1 busy guard (`RunExclusive`), R1 (`ReactivateOriginalSheet`), E7
+  (`HandleBatchCalculation`), OISR-23022 step messages (`GLWaitWindow.ReportStep`); the other ported files were
+  byte-identical to 11.1.3's pre-port state.
+- **Server requirement:** the POC server must have `/sheet-balances-json`; gzip is optional (fallback). Without the
+  endpoint, Sheet/Book Refresh and Snapshot fail - there is no fallback to the old zip upload.
+  **Status: FinalWorkingCode `11.1.2`.** Debug build OK (`GLSense.sln`). Not yet run in Excel on 11.1.2 (11.1.3 VM
+  results for the same code: see 11.1.3's fix log, part 3).
