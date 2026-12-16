@@ -19,6 +19,8 @@ namespace GLSense.Views
     {
         private readonly string xmlFilePath = AppPaths.TempUrlsPath;
         private readonly ObservableCollection<UrlInstance> urlInstances;
+        // The valid rows as last loaded/saved: "Add" with nothing changed says so instead of re-saving (AIPowered parity).
+        private System.Collections.Generic.List<(string Name, string Address, bool IsDefault)> _lastSavedSnapshot = new();
         public GLServerConfiguration()
         {
             LogUtility.LogDebug("GLServerConfiguration.ctor invoked");
@@ -63,7 +65,8 @@ namespace GLSense.Views
                     AttachHandlersToInstance(instance);
                 }
 
-                UpdateStatus($"Configuration loaded successfully. {urlInstances.Count} instances found.", true);
+                _lastSavedSnapshot = BuildSnapshot();
+                UpdateInstanceCountStatus();
             }
             catch (Exception ex)
             {
@@ -99,22 +102,9 @@ namespace GLSense.Views
             try
             {
                 EnsureConfigFilePath();
-                // Validate data before saving
-                var duplicateNames = urlInstances
-                    .Where(u => !string.IsNullOrWhiteSpace(u.Name))
-                    .GroupBy(u => u.Name.ToLower())
-                    .Where(g => g.Count() > 1)
-                    .Select(g => g.Key)
-                    .ToList();
 
-                if (duplicateNames.Any())
-                {
-                    LogUtility.LogDebug($"GLServerConfiguration.SaveConfiguration: validation failed - duplicate URL names: {string.Join(", ", duplicateNames)}");
-                    UpdateStatus($"Duplicate URL Names found: {string.Join(", ", duplicateNames)}", false);
-                    return;
-                }
-
-                // Validate that entries are complete: both Name and Address must be provided together
+                // Validate that entries are complete: both Name and Address must be provided together. Checked before
+                // the "no changes" check: a half-filled row isn't in BuildSnapshot, so it would otherwise read as "no changes".
                 var invalidInstancesWithIndex = urlInstances
                     .Select((u, idx) => new { Instance = u, Index = idx })
                     .Where(x => (!string.IsNullOrWhiteSpace(x.Instance.Name) && string.IsNullOrWhiteSpace(x.Instance.Address))
@@ -139,6 +129,27 @@ namespace GLSense.Views
                     return;
                 }
 
+                if (!HasUnsavedChanges())
+                {
+                    LogUtility.LogDebug("GLServerConfiguration.SaveConfiguration: no changes detected, nothing to add/update.");
+                    AppOverlayControl?.ShowInfo("There are no changes for add or update.");
+                    return;
+                }
+
+                var duplicateNames = urlInstances
+                    .Where(u => !string.IsNullOrWhiteSpace(u.Name))
+                    .GroupBy(u => u.Name.ToLower())
+                    .Where(g => g.Count() > 1)
+                    .Select(g => g.Key)
+                    .ToList();
+
+                if (duplicateNames.Any())
+                {
+                    LogUtility.LogDebug($"GLServerConfiguration.SaveConfiguration: validation failed - duplicate URL names: {string.Join(", ", duplicateNames)}");
+                    UpdateStatus($"Duplicate URL Names found: {string.Join(", ", duplicateNames)}", false);
+                    return;
+                }
+
                 // Only save rows that have both URL Name and Address filled
                 var validInstances = urlInstances.Where(u => !string.IsNullOrWhiteSpace(u.Name) && !string.IsNullOrWhiteSpace(u.Address)).ToList();
 
@@ -157,7 +168,9 @@ namespace GLSense.Views
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(xmlFilePath));
                 doc.Save(xmlFilePath);
                 LogUtility.LogDebug($"GLServerConfiguration.SaveConfiguration: saved {validInstances.Count} instance(s) successfully");
-                UpdateStatus("Configuration saved successfully.", true);
+                _lastSavedSnapshot = BuildSnapshot();
+                UpdateInstanceCountStatus();
+                AppOverlayControl?.ShowSuccess("Configuration saved successfully.");
             }
             catch (Exception ex)
             {
@@ -189,6 +202,7 @@ namespace GLSense.Views
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(xmlFilePath));
                 doc.Save(xmlFilePath);
                 LogUtility.LogDebug($"GLServerConfiguration.AutoSaveConfiguration: saved {validInstances.Count} instance(s) successfully");
+                _lastSavedSnapshot = BuildSnapshot();
             }
             catch (Exception ex)
             {
@@ -218,13 +232,12 @@ namespace GLSense.Views
                         LogUtility.LogDebug($"GLServerConfiguration.BtnDelete_Click: user confirmed delete of {instanceName}");
                         urlInstances.Remove(selectedInstance);
                         AutoSaveConfiguration(); // Auto-save after deletion
-                        UpdateStatus($"Instance {instanceName} deleted successfully.", true);
+                        AppOverlayControl?.ShowSuccess($"Instance {instanceName} deleted successfully.");
                     },
                     noAction: () =>
                     {
                         // User chose No, do nothing
                         LogUtility.LogDebug($"GLServerConfiguration.BtnDelete_Click: user cancelled delete of {instanceName}");
-                        UpdateStatus("Delete cancelled.", true);
                     }
                 );
             }
@@ -279,6 +292,8 @@ namespace GLSense.Views
                     }
                 }
             }
+
+            UpdateInstanceCountStatus(); // every add/remove: load, Add, Delete, the grid's new-row placeholder
         }
 
         private void AttachHandlersToInstance(UrlInstance instance)
@@ -300,6 +315,7 @@ namespace GLSense.Views
                                    !string.IsNullOrWhiteSpace(selectedInstance.Address);
                     btnDelete.IsEnabled = hasData;
                 }
+                UpdateInstanceCountStatus(); // a row becomes a counted configuration once Name and Address are both set
             }));
         }
         private void DgInstances_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
@@ -322,13 +338,39 @@ namespace GLSense.Views
                         UpdateStatus($"URL Name '{newValue}' already exists. Please use a unique name.", false);
                         e.Cancel = true;
                     }
-                    else
-                    {
-                        UpdateStatus("Changes made. Click 'Add' to save.", true);
-                    }
                 }
             }
         }
+        // The valid rows (Name and Address both set), normalized as SaveConfiguration writes them.
+        private System.Collections.Generic.List<(string Name, string Address, bool IsDefault)> BuildSnapshot()
+        {
+            return urlInstances
+                .Where(u => !string.IsNullOrWhiteSpace(u.Name) && !string.IsNullOrWhiteSpace(u.Address))
+                .Select(u => (u.Name.Trim(), u.Address.Trim().TrimEnd('/'), u.IsDefault))
+                .ToList();
+        }
+
+        private bool HasUnsavedChanges() => !BuildSnapshot().SequenceEqual(_lastSavedSnapshot);
+
+        // The status line shows the number of saved-able configurations; messages go to toasts (AIPowered parity).
+        private void UpdateInstanceCountStatus()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    int count = urlInstances.Count(u => !string.IsNullOrWhiteSpace(u.Name) && !string.IsNullOrWhiteSpace(u.Address));
+                    txtStatus.Text = $"Total configurations loaded : {count}";
+                    txtStatus.Style = (Style)FindResource("SuccessMessage");
+                    txtStatus.Visibility = Visibility.Visible;
+                }
+                catch (Exception ex)
+                {
+                    LogUtility.LogException(ex, "GLServerConfiguration.UpdateInstanceCountStatus");
+                }
+            }));
+        }
+
         private void UpdateStatus(string message, bool isSuccess)
         {
             LogUtility.LogDebug($"GLServerConfiguration.UpdateStatus - isSuccess={isSuccess}, message={message}");

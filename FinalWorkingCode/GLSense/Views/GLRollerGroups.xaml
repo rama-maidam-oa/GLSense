@@ -497,7 +497,7 @@
                 <!-- Row 1, left corner: Cell Reference -->
                 <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,15,0,0">
                     <TextBlock Text="Reference:" Style="{StaticResource HeaderTextBlock}" Margin="0,0,8,0"/>
-                    <local:ExcelRefEditControl x:Name="excelRefEdit" Tag="Roller Groups Cell Reference" Height="30" Margin="8,0,0,0" Width="175" VerticalAlignment="Center"/>
+                    <local:ExcelRefEditControl x:Name="excelRefEdit" TagName="Roller Groups Cell Reference" Height="30" Margin="8,0,0,0" Width="175" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <!-- Row 1, right corner: Action Buttons -->

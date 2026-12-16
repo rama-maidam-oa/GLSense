@@ -301,11 +301,19 @@ namespace GLSense.Views
             BusyStep.Visibility = string.IsNullOrWhiteSpace(step) ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        // The busy overlay shown last and not yet hidden. A server call made while it is up reports
+        // "Waiting for the server: ..." on its step line (GLWaitWindow.ReportStep), under the window's own message
+        // (AIPowered CLAUDE.md 143).
+        private static AppOverlay _activeBusy;
+
+        internal static void ReportBusyStep(string step) => _activeBusy?.SetBusyStep(step);
+
         public void ShowBusyasyn(string message = "Please wait...", Func<Task> cancelAction = null)
         {
             LogUtility.LogDebug($"AppOverlay.ShowBusyasyn invoked - message={message}, cancelActionProvided={cancelAction != null}");
             BusyMessage.Text = message ?? "Please wait...";
             SetBusyStepText(null);
+            _activeBusy = this;
             this.Visibility = Visibility.Visible;
             this.Opacity = 1.0;
             Panel.SetZIndex(this, 9999);
@@ -389,6 +397,7 @@ namespace GLSense.Views
         public async Task HideBusyAsync()
         {
             LogUtility.LogDebug("AppOverlay.HideBusyAsync invoked");
+            if (ReferenceEquals(_activeBusy, this)) _activeBusy = null;
 
             if (_busyStart.HasValue)
             {

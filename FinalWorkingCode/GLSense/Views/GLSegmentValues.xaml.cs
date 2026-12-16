@@ -93,6 +93,13 @@ namespace GLSense.Views
         }
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            // async void: an exception (Excel COM, repository) would otherwise reach the dispatcher unhandled (AIPowered parity)
+            try { await Window_LoadedCore(); }
+            catch (Exception ex) { LogUtility.LogException(ex, "GLSegmentValues.Window_Loaded"); }
+        }
+
+        private async System.Threading.Tasks.Task Window_LoadedCore()
+        {
             LogUtility.LogDebug("GLSegmentValues.Window_Loaded invoked");
             Excel.Range rng = AppState.Instance.ExcelApp.ActiveCell;
             string sheetName = ((Excel.Worksheet)rng.Parent).Name;
@@ -136,11 +143,18 @@ namespace GLSense.Views
         }
         private async void CmbHierarchy_LostFocus(object sender, RoutedEventArgs e)
         {
-            var typedText = cmbHierarchy.SelectedItem;
-            if (typedText is not SegmentValueModel)
+            try
             {
-                LogUtility.LogDebug("GLSegmentValues.CmbHierarchy_LostFocus: typed text is not a valid hierarchy selection, reloading segment values");
-                await vm.LoadSegmentValuesAsync();
+                var typedText = cmbHierarchy.SelectedItem;
+                if (typedText is not SegmentValueModel)
+                {
+                    LogUtility.LogDebug("GLSegmentValues.CmbHierarchy_LostFocus: typed text is not a valid hierarchy selection, reloading segment values");
+                    await vm.LoadSegmentValuesAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, "GLSegmentValues.CmbHierarchy_LostFocus"); // async void (AIPowered parity)
             }
         }
 

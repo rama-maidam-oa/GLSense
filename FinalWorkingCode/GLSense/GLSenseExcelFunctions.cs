@@ -355,6 +355,18 @@ namespace GLSense
 
             private static object GetSegmentByDirection(object SegmentValue, object SegmentName, object NextParent, object NextChild, Direction direction, object? Ledger)
             {
+                // A data-service error or timeout must show #GETTING_DATA, not reach Add-in Express (AIPowered parity).
+                try { return GetSegmentByDirectionCore(SegmentValue, SegmentName, NextParent, NextChild, direction, Ledger); }
+                catch (Exception ex)
+                {
+                    string methodName = direction == Direction.Next ? "GLSense_GetNextSegment" : "GLSense_GetPreviousSegment";
+                    LogUtility.LogException(ex, $"{methodName} Function : Unexpected error");
+                    return ADXExcelError.xlErrorGettingData;
+                }
+            }
+
+            private static object GetSegmentByDirectionCore(object SegmentValue, object SegmentName, object NextParent, object NextChild, Direction direction, object? Ledger)
+            {
                 LogUtility.LogDebug($"GetSegmentByDirection ({direction}) invoked. SegmentValue={SegmentValue}, SegmentName={SegmentName}, NextParent={NextParent}, NextChild={NextChild}, Ledger={Ledger}");
 
                 var ledgerValue = ResolveLedger(Ledger);
@@ -427,7 +439,7 @@ namespace GLSense
                 string resolvedSegmentName = ResolveSegmentName(parameters[1], ledgerName);
                 return segmentValues
                     .Where(sv => sv.SegmentName.Equals(resolvedSegmentName, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(sv => sv.SegmentValue)
+                    .OrderBy(sv => sv.SegmentValue, StringComparer.Ordinal) // by character code: "~118" sorts last, as in Oracle (AIPowered CLAUDE.md 121)
                     .ToList();
             }
             private static ObservableCollection<SegmentValueModel> LoadSegmentValues(string ledgerName)
@@ -801,6 +813,23 @@ namespace GLSense
                     return obj;
                 }
             }
+            /// <summary>
+            /// The segment value a segment function looks up. The value as given is used exactly when that value exists
+            /// (e.g. a real code "118~" or "--X"); only when it doesn't are GLSense's GetBalance markers stripped
+            /// (leading "--", trailing "~"). Values without a marker are returned unchanged with no lookup.
+            /// </summary>
+            private static string ResolveSegmentValueText(string raw, string? segmentName, Func<IEnumerable<SegmentValueModel>?> candidates)
+            {
+                string asGiven = (raw ?? string.Empty).Trim();
+                if (!asGiven.StartsWith("--", StringComparison.Ordinal) && !asGiven.EndsWith("~", StringComparison.Ordinal))
+                    return asGiven;
+
+                bool exists = candidates()?.Any(sv =>
+                    (segmentName == null || sv.SegmentName.Equals(segmentName, StringComparison.OrdinalIgnoreCase)) &&
+                    sv.SegmentValue.Equals(asGiven, StringComparison.OrdinalIgnoreCase)) == true;
+                return exists ? asGiven : CleanSegmentValue(asGiven);
+            }
+
             private static string CleanSegmentValue(string segmentValue)
             {
                 if (string.IsNullOrEmpty(segmentValue)) return segmentValue;
@@ -1591,7 +1620,7 @@ namespace GLSense
                         return GetCachedFormulaResultOrError(formulaCompressed);
                     }
 
-                    string segmentValueStr = CleanSegmentValue(parameters[0].ToString());
+                    string segmentValueStr = ResolveSegmentValueText(parameters[0].ToString(), resolvedSegmentName, () => segmentValues);
 
                     // Find the segment value
                     var segmentValue = segmentValues.FirstOrDefault(sv =>
@@ -1658,7 +1687,7 @@ namespace GLSense
                         return GetCachedFormulaResultOrError(formulaCompressed);
                     }
 
-                    string segmentValueStr = CleanSegmentValue(parameters[0].ToString());
+                    string segmentValueStr = ResolveSegmentValueText(parameters[0].ToString(), resolvedSegmentName, () => segmentValues);
 
                     // Find the segment value
                     var segmentValue = segmentValues.FirstOrDefault(sv =>
@@ -1716,7 +1745,7 @@ namespace GLSense
                         return GetCachedFormulaResultOrError(formulaCompressed);
                     }
 
-                    string segmentValueStr = CleanSegmentValue(parameters[0].ToString());
+                    string segmentValueStr = ResolveSegmentValueText(parameters[0].ToString(), resolvedSegmentName, () => segmentValues);
 
                     // Find the segment value
                     var segmentValue = segmentValues.FirstOrDefault(sv =>
@@ -1781,7 +1810,7 @@ namespace GLSense
                     // Quick checks before background
                     string segmentValueStr = parameters[0]?.ToString() ?? string.Empty;
 
-                    segmentValueStr = CleanSegmentValue(segmentValueStr);
+                    segmentValueStr = ResolveSegmentValueText(segmentValueStr, null, () => LoadSegmentValues(ledgerValue));
                     if (string.IsNullOrEmpty(segmentValueStr) || segmentValueStr == "null")
                     {
                         asyncCallObject.ReturnResult(string.Empty);
@@ -1917,7 +1946,11 @@ namespace GLSense
                     string segmentValueStr = parameters[0]?.ToString() ?? string.Empty;
                     string attributeStr = parameters[2]?.ToString() ?? string.Empty;
 
-                    segmentValueStr = CleanSegmentValue(segmentValueStr);
+                    segmentValueStr = ResolveSegmentValueText(segmentValueStr, null, () =>
+                    {
+                        string name = ServiceLocator.SegmentDataService.ResolveSegmentName(parameters[1], ledgerValue);
+                        return LoadSegmentValues(ledgerValue)?.Where(sv => sv.SegmentName.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    });
                     if (string.IsNullOrEmpty(segmentValueStr) || segmentValueStr == "null")
                     {
                         asyncCallObject.ReturnResult(string.Empty);
@@ -2039,7 +2072,7 @@ namespace GLSense
 
                     if (!AppState.Instance.IsLoginCompleted)
                     {
-                        asyncCallObject.ReturnResult(HandleNotLoggedIn(formulaCompressed));
+                        asyncCallObject.ReturnResult(GetResultValue(HandleNotLoggedIn(formulaCompressed))); // number, not text (AIPowered CLAUDE.md 116)
                         return;
                     }
 

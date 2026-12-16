@@ -521,7 +521,7 @@ namespace GLSense.ViewModels
             {
                 var summaryAccounts = _allSegmentValues
                     .Where(x => string.Equals(x.SummaryFlag, "Y", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(x => x.SegmentValue)
+                    .OrderBy(x => x.SegmentValue, StringComparer.Ordinal) // same order as the value list (SQLite binary) and Next/Previous
                     .ToList();
                 HierarchyItems = new ObservableCollection<SegmentValueModel>(summaryAccounts);
             }
@@ -1071,7 +1071,14 @@ namespace GLSense.ViewModels
         {
             if (SelectedSegment == null) return;
 
-            if (_selectedRight.Any())
+            // Reference first: mirroring the referenced cell into Value repopulates the right grid, which must not flip
+            // the segment back to "manual value" mode while the Reference still drives it (AIPowered CLAUDE.md 26.5).
+            if (!string.IsNullOrWhiteSpace(SelectedSegment.Reference))
+            {
+                SelectedSegment.IsTextEnabled = false;
+                SelectedSegment.IsRefEditEnabled = true;
+            }
+            else if (_selectedRight.Any())
             {
                 SelectedSegment.Value = BuildValueFromSelections();
                 SelectedSegment.IsTextEnabled = true;
@@ -1156,24 +1163,95 @@ namespace GLSense.ViewModels
                 seg.Value = string.Empty;
                 seg.SelectedValues.Clear();
                 ApplyEnableState(seg);
+
+                // Check the referenced cell against this segment's values; mirror valid values into Value, else warn
+                // (AIPowered CLAUDE.md 26.5).
+                ValidateAndApplyReferenceValue(seg);
             }
             else
             {
-                // Reference cleared - restore from value or clear
-                if (!string.IsNullOrWhiteSpace(seg.Value))
-                {
-                    seg.SelectedValues = ParseValueToSelections(seg.Value, seg.SegmentName);
-                }
-                else
-                {
-                    seg.SelectedValues.Clear();
-                }
+                // Reference cleared: clear Value too. It may only mirror the old reference's cell (AIPowered 26.7).
+                seg.Value = string.Empty;
+                seg.SelectedValues.Clear();
                 ApplyEnableState(seg);
             }
 
             // Sync right grid if this is the active segment
             if (_selectedSegment == seg)
                 UpdateMultiRowState();
+        }
+
+        // Reads the cell behind seg.Reference and checks it against the active segment's loaded values: empty -> warn,
+        // unknown value(s) -> warn naming them, all valid -> seg.Value (shown disabled; fills the right grid).
+        private void ValidateAndApplyReferenceValue(SegmentModel seg)
+        {
+            if (seg != _selectedSegment) return;
+            if (ExcelApp == null || string.IsNullOrWhiteSpace(seg.Reference)) return;
+
+            string cellValue;
+            try
+            {
+                if (!ExcelRangeHelper.IsRealRange(seg.Reference)) return;
+                var resolved = ExcelApp.Range[seg.Reference]?.Value2;
+                cellValue = resolved?.ToString();
+            }
+            catch (Exception ex)
+            {
+                LogUtility.LogException(ex, "SegmentSelectorViewModel.ValidateAndApplyReferenceValue: failed reading referenced cell");
+                return;
+            }
+
+            var candidates = string.IsNullOrWhiteSpace(cellValue) ? new List<string>() : ParseReferenceCellValues(cellValue);
+            if (candidates.Count == 0)
+            {
+                ShowWarningAction?.Invoke($"No data in the referenced cell for '{seg.SegmentName}'.");
+                return;
+            }
+
+            var validValues = new HashSet<string>(_allSegmentValues.Select(v => v.SegmentValue), StringComparer.OrdinalIgnoreCase);
+            var invalid = FindUnknownReferenceValues(candidates, validValues);
+            if (invalid.Count > 0)
+            {
+                ShowWarningAction?.Invoke($"'{string.Join(", ", invalid)}' not found in segment '{seg.SegmentName}'.");
+                return;
+            }
+
+            seg.Value = string.Join(",", candidates);
+        }
+
+        // OISR-23133: a piece may be a range "a|b" (BETWEEN), carry a leading "--" (exclude /
+        // NOT BETWEEN) or a trailing "~" (non-summary), as this window writes them. Each bound
+        // is checked as given first (a real value like "~118"), then without those markers.
+        // Returns the bounds that match no segment value.
+        private static List<string> FindUnknownReferenceValues(IEnumerable<string> candidates, HashSet<string> validValues)
+        {
+            var unknown = new List<string>();
+            foreach (var bound in candidates.SelectMany(c => c.Split('|')).Select(b => b.Trim()))
+            {
+                if (bound.Length == 0 || validValues.Contains(bound)) continue;
+                var stripped = bound.StartsWith("--", StringComparison.Ordinal) ? bound.Substring(2) : bound;
+                if (validValues.Contains(stripped)) continue;
+                if (stripped.EndsWith("~", StringComparison.Ordinal) && validValues.Contains(stripped.Substring(0, stripped.Length - 1))) continue;
+                unknown.Add(bound);
+            }
+            return unknown;
+        }
+
+        // Splits a cell value into segment values: one value, a comma list, or a list wrapped in "--...--" / "-...-".
+        private static List<string> ParseReferenceCellValues(string cellValue)
+        {
+            var trimmed = cellValue.Trim();
+            foreach (var marker in new[] { "--", "-" })
+            {
+                if (trimmed.Length > marker.Length * 2 &&
+                    trimmed.StartsWith(marker, StringComparison.Ordinal) &&
+                    trimmed.EndsWith(marker, StringComparison.Ordinal))
+                {
+                    trimmed = trimmed.Substring(marker.Length, trimmed.Length - marker.Length * 2);
+                    break;
+                }
+            }
+            return trimmed.Split(',').Select(x => x.Trim()).Where(x => !string.IsNullOrEmpty(x)).ToList();
         }
 
         private void ClearActiveSegmentGrid(SegmentModel seg)

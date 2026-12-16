@@ -1634,3 +1634,63 @@ there.**
 - **Same-issue sweep:** AIPowered 11.1.3 fixed the same way (its CLAUDE.md 162); FWC 11.1.0/11.1.1/11.1.3 got the same
   change. XLEdge already had it on every branch since 05-Aug-2026 (`c7c98b0`, same RSA 2048 / ECDSA 256 rule).
   **Status: FinalWorkingCode `11.1.0`, `11.1.1`, `11.1.2`, `11.1.3`; AIPowered `11.1.3`.**
+
+## OISR-22823: Full Journal Entry drilldown, ported from FWC 11.1.3 for the 11.1.2 POC (16-Dec-2026; tracked for the customer as OISR-19286 / OISR-21652, SR-15393)
+
+- **What:** on a Journals drilldown sheet the `VIEW_FULL_JOURNAL_ENTRY` cells are styled like links; a double-click asks the
+  server's journal-entry-drilldown for that row's whole journal entry (row's hidden `FJE_DD_PARAMETERS`) and writes a
+  `{sheet}_JE_{cell}` sheet (A1 "Full Journal Entry") with subledger/attachment links; Subledger drilldown (double-click and
+  ribbon) works on it. Old per-cell "View Full Journal Entry" hyperlinks (AIPowered-built sheets) still work.
+- **Port:** cherry-pick of FWC 11.1.3 `ae416ec`, FJE parts only (its threading-audit parts were already on 11.1.2):
+  new `Drilldowns\DD_FJE.cs`, `DrilldownType.JE` (+ sheet colour), `AddinModule` (double-click -> "JE", hyperlink route),
+  `RibbonStateHelper` (Subledger enabled on JE sheets), `DDDatatoWorksheet` (FJE link styling, JE written as journal data,
+  `FJE_DD_PARAMETERS` hidden; also the OISR-23022 changes in the same commit: attachment/custom-drilldown links added
+  with one read per column - still sheet-local addresses, so OISR-21640 holds - and the date step message posted once).
+  Conflicts: `BulkRefreshProcess` comments (kept 11.1.2's), `RibDiscoverPeriodByDate_OnClick` (another feature, not on
+  11.1.2, dropped). `991d0ef`'s FJE follow-ups (`BuildDrilldownSheetName`, `ProgressWindowHost`) came in with the
+  OISR-23144 and parity ports below; `DD_FJE.cs` is now identical to 11.1.3's.
+- **Server:** needs the journal-entry-drilldown endpoint and the `VIEW_FULL_JOURNAL_ENTRY` / `FJE_DD_PARAMETERS` journal
+  columns. Without them the feature is dormant (no link styling, nothing to double-click) and journals work as before.
+- **Verified:** Debug build OK. Local Excel, QA01, cube "501 EBS with Blaze": Balances -> Journals wrote the journals sheet
+  (18 rows), SUBLEDGER_DRILL_DOWN styled as a link, no ERROR lines; QA01 sends no `VIEW_FULL_JOURNAL_ENTRY` column (server
+  side not deployed there yet), so the FJE drilldown itself is not yet run on 11.1.2 (passed on FWC 11.1.3, QA02).
+  Test script: `ExcelSmoke\Tests\FWC-1112-FJE.ps1` (pass `-Cell` with a real balance cell).
+  **Status: FinalWorkingCode `11.1.2`** (staged, not committed).
+
+## OISR-23144: different formulas opened the same drilldown sheet (long source sheet names), ported from FWC 11.1.3 (16-Dec-2026)
+
+- **Problem:** `SanitizeSheetName` keeps the first 29 characters, so with a long source sheet name the end of
+  `{sheet}_{type}_{cell}[ +]` (cell address, ` +`) was cut off and drilldowns from different cells shared one sheet.
+- **Fix (11.1.3 `991d0ef`, sheet-name part only):** new `CommonFunctions.BuildDrilldownSheetName(source, suffix)` keeps the
+  suffix whole and shortens only the source part (suffix alone over 29: the old right-end cut). Used by DD_BL, DD_JL, DD_SL
+  and DD_FJE (the FJE port above now uses it too); DD_SL's `NormalizeWorksheetName` removed (DD_JL's re-sanitize is a
+  no-op, kept as on 11.1.3). `SanitizeSheetName` reads the workbook only for a blank name (AIPowered 24.2, same commit).
+  Sheets made under the old rule aren't reused when drilled from the same cell again (one new sheet, once).
+- **Verified:** build; reflection on the compiled DLL: "Consolidated Balance Sheet FY26" + `_BL_F12` ->
+  `Consolidated Balance S_BL_F12`, + `_BL_G14 +` -> `Consolidated Balance_BL_G14 +`; short names unchanged. Not run in Excel.
+- **Same-issue sweep:** other `SanitizeSheetName` callers (SegmentDiscoverer, `DDDatatoWorksheet.PrepareWorksheet`
+  re-sanitize) are not drilldown names built from source + suffix. AIPowered 11.1.3 fixed in `62d1199`.
+  **Status: FinalWorkingCode `11.1.2`** (staged, not committed; 11.1.1 still open).
+
+## Parity port from AIPowered 11.1.3, parts 1 and 2 (FWC 11.1.3 `991d0ef`, OISR-23133), ported to 11.1.2 for the POC (16-Dec-2026)
+
+- **What:** `991d0ef` cherry-picked onto `11.1.2`; the items are described in 11.1.3's fix log ("Parity port from AIPowered
+  11.1.3" parts 1 and 2, and OISR-23133): Next/Previous segment ordinal order, segment values used as given
+  (`ResolveSegmentValueText`), GetDailyRate logged out as a number, Configurator default currency from the loaded ledger,
+  default-selection warning and `WriteFormulaToCell` null guard, scoped DPI context in `WpfAppManager`, logout fixes
+  (`JournalDictionary` cleared not nulled, `SegmentPickedIndex`, RibSegS cleared, `_ownLogoutRunning`), segment windows
+  (Rollup Groups on the ribbon segment, referenced-cell value check with OISR-23133's ranges/markers, hierarchy cache
+  lookup by the node's own value, async handlers catch), Escape only when nothing handled it, GLJobsMonitor handlers catch,
+  Server Configuration messages, `TagName` on reference boxes, ProgressWindowHost for the drilldown/discoverer/highlight/
+  AddinModule wait windows, `ReportStep` on the busy overlay, custom drilldown/Highlight on the clicked sheet, non-numeric
+  attachment cell skipped, `SheetExistsAsync` with no workbook, `SegmentValueModel.ToString()`.
+- **Conflicts:** `GLJournalLineAttributes` (OISR-23074 window, not on 11.1.2) and the Saved Configurations parts of
+  `GLConfiguratorViewModel` / `GLBalanceConfigurator.xaml` (OISR-21243, not on 11.1.2: saved-config date references and
+  tooltips) dropped; `AppConstants` (date) and both fix logs kept 11.1.2's; `BuildDrilldownSheetName` already ported (OISR-23144).
+- **Check:** the touched files now match 11.1.3 except for features not on 11.1.2 (OISR-23074 journal line filter,
+  OISR-21243 saved configurations, OISR-19533 Periods By Date) and 11.1.2's OISR-22812 (Account Type disabled).
+- **Known risk (as on 11.1.3/AIPowered):** `GLWaitWindow.ShowConfirmToastAsync` ends with `ConfigureAwait(false)`; with the
+  wait window on the progress thread, DD_BL's / BalanceRefresh's "not compatible" prompt (Version Check on) resumes there.
+- **Verified:** Debug build OK. Not run in Excel on 11.1.2 (11.1.3 VM: A-EscapeCombo, Threading-LedgerRefresh,
+  OISR-23022-Drill passed, 15-Dec-2026).
+  **Status: FinalWorkingCode `11.1.2`** (staged, not committed).

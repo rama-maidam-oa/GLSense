@@ -192,7 +192,7 @@ namespace GLSense.Helpers
 
                 SetControlVisible("RibLogin", true);
                 SetControlVisible("RibLogout", false);
-                SetControlPressed("RibDebug", false);
+                SetControlPressed("RibDebug", AppState.Instance.DebugLogs); // Debug survives logout (AppState.Reset keeps it)
                 SetControlPressed("RibLiveCalc", false);
                 SetControlPressed("RibAsFormula", false);
                 SetControlPressed("RibSnapWorksheet", false);
@@ -513,8 +513,11 @@ namespace GLSense.Helpers
 
         private static bool IsSubledgerDrilldownSheet(string drilldownType, string sheetName, string markerSheetName)
         {
+            // OISR-22823: a Full Journal Entry sheet holds journal lines too - Subledger drilldown works on it.
             return drilldownType.Equals("JOURNALS DRILLDOWN", StringComparison.OrdinalIgnoreCase) ||
-                   (MatchesJournalsPattern(sheetName) || MatchesJournalsPattern(markerSheetName));
+                   drilldownType.Equals(AddinModule.FullJournalEntryTitle, StringComparison.OrdinalIgnoreCase) ||
+                   (MatchesJournalsPattern(sheetName) || MatchesJournalsPattern(markerSheetName)) ||
+                   AddinModule.MatchesFullJournalEntryPattern(sheetName) || AddinModule.MatchesFullJournalEntryPattern(markerSheetName);
         }
 
         private static bool MatchesBalancesPattern(string sheetName)

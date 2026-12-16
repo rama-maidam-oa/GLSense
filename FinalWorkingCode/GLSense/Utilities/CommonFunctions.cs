@@ -174,7 +174,9 @@ namespace GLSense.Utilities
                 // apartment-affinitized and must not be touched from a ThreadPool thread.
                 // No FinalReleaseComObject here: a sheet has one RCW per process, so releasing it detached
                 // the same sheet cached by a running refresh/drilldown (CLAUDE.md 34).
-                foreach (Excel.Worksheet worksheet in AppState.Instance.ExcelApp.ActiveWorkbook.Worksheets)
+                var activeWorkbook = AppState.Instance.ExcelApp?.ActiveWorkbook;
+                if (activeWorkbook == null) return false; // no workbook open: not an error (AIPowered parity)
+                foreach (Excel.Worksheet worksheet in activeWorkbook.Worksheets)
                 {
                     if (worksheet.Name == shtname)
                     {
@@ -678,10 +680,12 @@ namespace GLSense.Utilities
         /// </summary>
         public static string SanitizeSheetName(string raw, Excel.Workbook? wb = null)
         {
-            wb ??= AppState.Instance.ExcelApp.ActiveWorkbook;
-
             if (string.IsNullOrWhiteSpace(raw))
-                return EnsureUniqueSheetName(wb, "Sheet");
+            {
+                // The workbook is only needed here, so it is read only here (AIPowered 24.2).
+                wb ??= AppState.Instance.ExcelApp?.ActiveWorkbook;
+                return wb != null ? EnsureUniqueSheetName(wb, "Sheet") : "Sheet";
+            }
 
             string name = raw.Trim();
 
@@ -703,6 +707,27 @@ namespace GLSense.Utilities
 
             return name;
         }
+
+        /// <summary>
+        /// Drilldown sheet name: source sheet name + drill suffix (e.g. "_BL_F12 +").
+        /// When too long, only the source sheet part is shortened, so the suffix is always complete (OISR-23144).
+        /// </summary>
+        public static string BuildDrilldownSheetName(string sourceSheetName, string suffix)
+        {
+            string head = SanitizeSheetName(sourceSheetName ?? string.Empty);
+            string tail = suffix ?? string.Empty;
+            foreach (char ch in new[] { ':', '\\', '/', '?', '*', '[', ']' })
+                tail = tail.Replace(ch, '_');
+
+            int room = 29 - tail.Length;
+            if (room <= 0)
+                return SanitizeSheetName(head + tail); // suffix alone too long: old right-end cut
+
+            if (head.Length > room)
+                head = head.Substring(0, room).TrimEnd();
+            return head + tail;
+        }
+
         /// <summary>
         /// Ensures uniqueness by appending " (n)" while respecting the 31-character limit.
         /// </summary>

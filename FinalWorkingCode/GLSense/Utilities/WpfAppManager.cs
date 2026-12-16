@@ -23,24 +23,21 @@ namespace GLSense.Utilities
                     LogUtility.LogDebug("WpfAppManager.EnsureApplication: no Application.Current, creating dedicated WPF Application on this thread.");
                     Dispatcher _wpfDispatcher;
 
-                    // Set this thread's DPI awareness context to Per-Monitor-V2 and leave it set.
-                    // IMPORTANT: this must NOT be reverted (no "using"/Dispose) here. The actual
-                    // native window handles for every DpiAwareWindow are created lazily, well after
-                    // this method returns (typically on Show()/ShowDialog()), all on this same
-                    // dedicated WPF dispatcher thread. If the context is reverted immediately after
-                    // this block (as it previously was), it has no effect on any real window's HWND
-                    // creation, so the window ends up DPI-aware in name only - it gets bitmap-scaled
-                    // by the OS instead of rendering natively per-monitor, which is what caused
-                    // incorrect sizing/scaling and windows overflowing the screen's work area.
-                    // Keeping the context active for the life of this thread ensures every window
-                    // ever created on it is genuinely Per-Monitor-V2 DPI aware from HWND creation on.
-                    DpiAwarenessHelper.SetPerMonitorAware();
+                    // This is Excel's own thread, and Office switches its DPI context back around every add-in
+                    // call, so leaving Per-Monitor-V2 set here never held for later windows (OISR-23017). Each
+                    // window is now created Per-Monitor-V2 where its HWND is made (DpiAwareWindow show helpers,
+                    // placeholder, popups, the progress window's own thread); the context is only needed while
+                    // WPF itself starts up and is restored afterwards (AIPowered CLAUDE.md 140).
                     DpiAwarenessHelper.EnableWpfPerMonitorScaling(); // OISR-23017 (no-op if AddinModule already set it)
 
-                    var app = new Application
+                    Application app;
+                    using (DpiAwarenessHelper.SetPerMonitorAware())
                     {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
+                        app = new Application
+                        {
+                            ShutdownMode = ShutdownMode.OnExplicitShutdown
+                        };
+                    }
 
                     // Store the dispatcher for later use
                     _wpfDispatcher = app.Dispatcher;

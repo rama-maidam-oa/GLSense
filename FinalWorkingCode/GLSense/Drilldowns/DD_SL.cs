@@ -450,18 +450,12 @@ namespace GLSense.Drilldowns
 
         private static string BuildWorksheetName(List<string> arraylist, string sheetName, string cellStr)
         {
-            string baseName = $"{sheetName}_SL_{cellStr}";
+            string suffix = $"_SL_{cellStr}";
 
             if (arraylist.Count >= 2)
-                baseName += " +";
+                suffix += " +";
 
-            return NormalizeWorksheetName(baseName);
-        }
-
-        private static string NormalizeWorksheetName(string worksheetName)
-        {
-            worksheetName = CommonFunctions.SanitizeSheetName(worksheetName);
-            return worksheetName;
+            return CommonFunctions.BuildDrilldownSheetName(sheetName, suffix);
         }
 
         private static async Task HandleEmptyViewsAsync()
@@ -522,21 +516,7 @@ namespace GLSense.Drilldowns
         {
             try
             {
-                return WpfAppManager.InvokeOnWpfThread(() =>
-                {
-                    try
-                    {
-                        var win = new GLWaitWindow(cts);
-                        win.ShowWithOwner((IntPtr)AppState.Instance.ExcelApp.Hwnd);
-                        win.StartMonitoring();
-                        return win;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUtility.LogException(ex);
-                        return null;
-                    }
-                });
+                return ProgressWindowHost.Show(cts); // own UI thread: keeps painting while Excel is busy (AIPowered CLAUDE.md 114)
             }
             catch (Exception ex)
             {

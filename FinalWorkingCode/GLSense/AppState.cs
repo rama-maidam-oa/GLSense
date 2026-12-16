@@ -125,13 +125,18 @@ namespace GLSense
             Type type = GetType();
             foreach (var prop in type.GetProperties())
             {
-                if (prop.CanWrite && prop.Name != nameof(EdgeAddinInstance) && prop.Name != nameof(EdgeAddinSearchCompleted))
+                // DebugLogs is the user's diagnostic setting, not session state; JournalDictionary is used without a
+                // null check, so it is cleared below instead of being set to null (AIPowered CLAUDE.md 39).
+                if (prop.CanWrite && prop.Name != nameof(EdgeAddinInstance) && prop.Name != nameof(EdgeAddinSearchCompleted)
+                    && prop.Name != nameof(DebugLogs) && prop.Name != nameof(JournalDictionary))
                 {
                     object defaultValue = GetDefault(prop.PropertyType);
                     prop.SetValue(this, defaultValue);
                 }
             }
 
+            JournalDictionary.Clear();
+            SegmentPickedIndex = AppConstants.DefaultSegmentPickedIndex;
             AppState.Instance.ExcelApp = (Excel.Application)AddinModule.CurrentInstance?.HostApplication;
         }
 

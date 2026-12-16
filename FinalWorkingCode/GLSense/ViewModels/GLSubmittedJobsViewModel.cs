@@ -951,11 +951,13 @@ namespace GLSense.ViewModels
                 client.DefaultRequestHeaders.Authorization =
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AppState.Instance.LoginToken);
 
+                Views.GLWaitWindow.ReportStep("Waiting for the server: job output..."); // OISR-23022 (AIPowered parity)
                 var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, BusyToken);
                 LogUtility.LogDebug($"GLSubmittedJobsViewModel.DownloadFileAsync: HTTP status={response.StatusCode} for url={url}");
 
                 if (response.IsSuccessStatusCode)
                 {
+                    Views.GLWaitWindow.ReportStep("Downloading the job output from the server...");
                     string fn = string.Empty;
                     string fname = string.Empty;
 
@@ -1110,6 +1112,8 @@ namespace GLSense.ViewModels
             client.DefaultRequestHeaders.Authorization =
                 new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AppState.Instance.LoginToken);
 
+            // Before the first byte the time is the servers; the step line then shows "Downloading: n MB" (OISR-23022).
+            if (step != null) step("Waiting for the server: job output..."); else Views.GLWaitWindow.ReportStep("Waiting for the server: job output...");
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
             {

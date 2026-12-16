@@ -270,6 +270,7 @@
                                                     <ControlTemplate TargetType="{x:Type DatePickerTextBox}">
                                                         <TextBox x:Name="PART_TextBox"
                                  BorderBrush="White"
+                                 VerticalAlignment="Stretch" VerticalContentAlignment="Center" Padding="4,0,0,0"
                                  Text="{Binding Path=SelectedDate, RelativeSource={RelativeSource AncestorType={x:Type DatePicker}}, Converter={StaticResource NullableDateConverter}, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/>
                                                     </ControlTemplate>
                                                 </Setter.Value>
@@ -324,6 +325,7 @@
                                                     <ControlTemplate TargetType="{x:Type DatePickerTextBox}">
                                                         <TextBox x:Name="PART_TextBox"
                                  BorderBrush="White"
+                                 VerticalAlignment="Stretch" VerticalContentAlignment="Center" Padding="4,0,0,0"
                                  Text="{Binding Path=SelectedDate, RelativeSource={RelativeSource AncestorType={x:Type DatePicker}}, Converter={StaticResource NullableDateConverter}, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/>
                                                     </ControlTemplate>
                                                 </Setter.Value>

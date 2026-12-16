@@ -296,7 +296,7 @@ namespace GLSense.ViewModels
                         }
                         if (Segments?.Count > 0)
                         {
-                            if (SegmentPickedIndex >= 0)
+                            if (SegmentPickedIndex >= 0 && SegmentPickedIndex < Segments.Count)
                             {
                                 SelectedSegment = Segments[SegmentPickedIndex];
                             }

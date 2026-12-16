@@ -274,7 +274,7 @@ namespace GLSense.Repositories
                   AND segmentName = @segmentName
                   AND parent = @parent;";
 
-            LogUtility.LogDebug($"DataRepository.SegmentValuesHierarchyExists: CubeId={segHierarchy?.CubeId}, LedgerId={segHierarchy?.LedgerId}, SegmentName={segHierarchy?.SegmentName}, SvsId={segHierarchy?.SegmentValueSetId}, Parent={segHierarchy?.Parent}");
+            LogUtility.LogDebug($"DataRepository.SegmentValuesHierarchyExists: CubeId={segHierarchy?.CubeId}, LedgerId={segHierarchy?.LedgerId}, SegmentName={segHierarchy?.SegmentName}, SvsId={segHierarchy?.SegmentValueSetId}, Parent={segHierarchy?.SegmentValue}");
             try
             {
                 int count = ExecuteScalar<int>(sql,
@@ -282,13 +282,13 @@ namespace GLSense.Repositories
                             new SQLiteParameter(LedgerIdParam, segHierarchy.LedgerId),
                             new SQLiteParameter(SvsIdParam, segHierarchy.SegmentValueSetId),
                             new SQLiteParameter(SegmentNameParam, segHierarchy.SegmentName),
-                            new SQLiteParameter(ParentParam, segHierarchy.Parent));
+                            new SQLiteParameter(ParentParam, segHierarchy.SegmentValue)); // cache rows are stored with parent = the expanded node (AIPowered parity)
 
                 return count > 0;
             }
             catch (Exception ex)
             {
-                LogUtility.LogException(ex, $"Query: {sql} , Parameters: CubeId={segHierarchy?.CubeId}, LedgerId={segHierarchy?.LedgerId}, SegmentName={segHierarchy?.SegmentName}, SvsId={segHierarchy?.SegmentValueSetId}, Parent={segHierarchy?.Parent}");
+                LogUtility.LogException(ex, $"Query: {sql} , Parameters: CubeId={segHierarchy?.CubeId}, LedgerId={segHierarchy?.LedgerId}, SegmentName={segHierarchy?.SegmentName}, SvsId={segHierarchy?.SegmentValueSetId}, Parent={segHierarchy?.SegmentValue}");
                 return false;
             }
         }

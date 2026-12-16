@@ -74,6 +74,7 @@ namespace GLSense.Utilities
 
                 AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(OnWindowPreviewMouseDown), true);
                 AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnWindowPreviewKeyDown), true);
+                KeyDown += OnWindowKeyDown;
                 AddHandler(UIElement.PreviewTextInputEvent, new TextCompositionEventHandler(OnWindowPreviewTextInput), true);
 
                 // Ensures mouse wheel scrolling works on hover for every window derived
@@ -261,10 +262,14 @@ namespace GLSense.Utilities
             if (e.Key == Key.Escape && IsInteractionOverlayVisible())
             {
                 e.Handled = true;
-                return;
             }
+        }
 
-            if (EnableEscapeToClose && e.Key == Key.Escape)
+        // Escape closes the window on the bubbling KeyDown, and only if nothing inside used it: an open dropdown or a
+        // DataGrid cell edit handles Escape itself, so it no longer closes the whole dialog (AIPowered CLAUDE.md 5).
+        private void OnWindowKeyDown(object sender, KeyEventArgs e)
+        {
+            if (!e.Handled && EnableEscapeToClose && e.Key == Key.Escape)
             {
                 e.Handled = true;
                 Close();

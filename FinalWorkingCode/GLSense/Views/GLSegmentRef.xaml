@@ -135,7 +135,13 @@
                                 <TextBlock Text="Search :" Style="{StaticResource HeaderTextBlock}" Margin="0,0,2,0"/>
                             </StackPanel>
                             <ctrls:SuggestAppendComboBox x:Name="cmbSearchType" Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="200" Height="30" Margin="8,0,8,0" ItemsSource="{Binding SearchTypes}" DisplayMemberPath="DisplayName" SelectedItem="{Binding SelectedSearchType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ArrowBrush="#2E86AB" ArrowWidth="10" ArrowHeight="8" Background="White" Foreground="#212529" BorderThickness="1" BorderBrush="#E9ECEF"/>
-                            <TextBox x:Name="txtSearch" Grid.Column="2" HorizontalAlignment="Stretch" MinWidth="110" Height="30" Style="{StaticResource ModernTextBox}" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox x:Name="txtSearch" Grid.Column="2" HorizontalAlignment="Stretch" MinWidth="110" Height="30" Style="{StaticResource ModernTextBox}" Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.ToolTip>
+                                    <ToolTip Style="{StaticResource SimpleBrowserToolTip}">
+                                        <TextBlock Text="Filters the data by given value" TextWrapping="Wrap"/>
+                                    </ToolTip>
+                                </TextBox.ToolTip>
+                            </TextBox>
                         </Grid>
                     </Border>
                     <!-- Main Content: Dual DataGrids -->
