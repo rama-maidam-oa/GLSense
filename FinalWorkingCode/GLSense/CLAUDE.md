@@ -1614,3 +1614,19 @@ there.**
   endpoint, Sheet/Book Refresh and Snapshot fail - there is no fallback to the old zip upload.
   **Status: FinalWorkingCode `11.1.2`.** Debug build OK (`GLSense.sln`). Not yet run in Excel on 11.1.2 (11.1.3 VM
   results for the same code: see 11.1.3's fix log, part 3).
+
+## `Utilities\StrictCertificateValidator.cs` (every server with an ECDSA certificate rejected, 16-Dec-2026)
+
+- **Seen:** login to `https://orbpgqa.orbit8.com/reporting` (new PostgreSQL-based QA server) failed on the first REST
+  call after the browser login: `NotSupportedException: The certificate key algorithm is not supported` from
+  `PublicKey.get_Key()` in `IsStrongCertificate`; no chain errors, so Windows trusted the (ECDSA) certificate.
+- **Cause:** `cert.PublicKey.Key` supports only RSA/DSA on .NET Framework and throws for an EC key; the validator's
+  catch rejected the connection. Any server with an ECDSA certificate failed every REST/POST call.
+- **Fix:** `GetRSAPublicKey()` / `GetECDsaPublicKey()`; accept RSA >= 2048 or ECDSA >= 256 bits, reject any other key
+  type (DSA was accepted before). Chain, revocation, server-auth EKU and the MD5/SHA-1 rule unchanged; an exception
+  still rejects. Rejection log line names the key and signature algorithm.
+- **Verified:** build; reflection on the compiled DLL: RSA 1024 rejected, RSA 2048 / ECDSA P-256/384/521 and the live
+  orbpgqa certificate accepted (orbpgqa served an RSA `*.orbit8.com` certificate at test time, not the ECDSA one in
+  the log). Login to orbpgqa in Excel with this build worked (16-Dec-2026, no TLS errors); not yet tried in Excel while the server sends its ECDSA certificate.
+- **Same-issue sweep:** AIPowered 11.1.3 fixed the same way (its CLAUDE.md 162). Open: FWC 11.1.0/11.1.1/11.1.3, XLEdge.
+  **Status: FinalWorkingCode `11.1.2`** (committed after the OISR-22975/22976 port).
