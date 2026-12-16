@@ -123,7 +123,9 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
 9. Run `git -C <orbitbootapp> pull --ff-only`.
 10. Full release: copy the signed MSIs over `addons/glsense/OrbitGLSense.msi` and `addons/xledge/OrbitXLEdge.msi`.
 11. For each add-in, create `addons/<type>/updates/<folderName>/` and copy that build's `manifest.json` and zip into it.
-12. **Append** that build's manifest entry to `addons/<type>/updates/<type>Manifests.json`. Create the file as a one-entry array the first time. Never remove older entries. To hide an earlier fix build, set its `release` to `false`.
+12. Update `addons/<type>/updates/<type>Manifests.json`:
+    - **DLL-only release:** **append** that build's manifest entry. Create the file as a one-entry array the first time. Never remove older entries. To hide an earlier fix build, set its `release` to `false`.
+    - **Full release:** the new MSI carries its own core, so clean up: `git rm -r` every older `updates/<folderName>/` of that add-in, and make `<type>Manifests.json` a one-entry array holding only this build's entry (developer, 16-Dec-2026; done the same way on 14-Dec).
 13. **Full release only:** update `orbit-artifacts.xml`, keeping the file's encoding:
     - Set `<release_date>` (DDMMMYYYY, e.g. `05NOV2026`) in the GLSENSE / XLEDGE product block of every add-in whose MSI you replaced. It is the MSI's build date.
     - Set `<version>` to the MSI's ProductVersion.
