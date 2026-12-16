@@ -1622,11 +1622,15 @@ there.**
   `PublicKey.get_Key()` in `IsStrongCertificate`; no chain errors, so Windows trusted the (ECDSA) certificate.
 - **Cause:** `cert.PublicKey.Key` supports only RSA/DSA on .NET Framework and throws for an EC key; the validator's
   catch rejected the connection. Any server with an ECDSA certificate failed every REST/POST call.
+- **Scope:** every call to the server, not only login - the validator is on every GLSense HttpClient: `APIHelper`
+  (login, cubes, ledgers, segments, periods, drilldowns, uploads), Sheet/Book Refresh and Snapshot (JSON and zip),
+  job logs/outputs (`GLSubmittedJobsViewModel`), `AddinModule.GLSense_DownloadFile`, About.
 - **Fix:** `GetRSAPublicKey()` / `GetECDsaPublicKey()`; accept RSA >= 2048 or ECDSA >= 256 bits, reject any other key
   type (DSA was accepted before). Chain, revocation, server-auth EKU and the MD5/SHA-1 rule unchanged; an exception
   still rejects. Rejection log line names the key and signature algorithm.
 - **Verified:** build; reflection on the compiled DLL: RSA 1024 rejected, RSA 2048 / ECDSA P-256/384/521 and the live
   orbpgqa certificate accepted (orbpgqa served an RSA `*.orbit8.com` certificate at test time, not the ECDSA one in
   the log). Login to orbpgqa in Excel with this build worked (16-Dec-2026, no TLS errors); not yet tried in Excel while the server sends its ECDSA certificate.
-- **Same-issue sweep:** AIPowered 11.1.3 fixed the same way (its CLAUDE.md 162). Open: FWC 11.1.0/11.1.1/11.1.3, XLEdge.
-  **Status: FinalWorkingCode `11.1.2`** (committed after the OISR-22975/22976 port).
+- **Same-issue sweep:** AIPowered 11.1.3 fixed the same way (its CLAUDE.md 162); FWC 11.1.0/11.1.1/11.1.3 got the same
+  change. XLEdge already had it on every branch since 05-Aug-2026 (`c7c98b0`, same RSA 2048 / ECDSA 256 rule).
+  **Status: FinalWorkingCode `11.1.0`, `11.1.1`, `11.1.2`, `11.1.3`; AIPowered `11.1.3`.**
