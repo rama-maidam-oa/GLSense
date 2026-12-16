@@ -9676,3 +9676,25 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   referenced cell at all.
 - **Status:** build-verified; harness on the compiled DLLs (both trees): `~118|1140`, `--1000|--2000`, `--1000`, `1000~`,
   `~118`, `--~118`, `1000,1100|1140` accepted; `9999|1140` -> `9999`; `abc` -> `abc`. Not run in Excel.
+
+## 162. Every server with an ECDSA certificate rejected by the certificate check (orbpgqa / PostgreSQL QA, 16-Dec-2026, branch `11.1.3`)
+
+- **Seen:** login to `https://orbpgqa.orbit8.com/reporting` (new PostgreSQL-based QA server) failed on the first REST
+  call after the browser login (`finance-cubes`): `Fatal TLS validation exception: System.NotSupportedException: The
+  certificate key algorithm is not supported. at PublicKey.get_Key() at StrictCertificateValidator.IsStrongCertificate`.
+  No chain or policy errors were logged, so Windows trusted the certificate (Let's Encrypt Root YE -> YE2 ->
+  orbpgqa.orbit8.com, "X9.62 ECDSA Signature with SHA-384" per the developer's screenshot).
+- **Cause:** `IsStrongCertificate` read `cert.PublicKey.Key`, which on .NET Framework supports only RSA/DSA keys and
+  throws for an EC key; the validator's catch turned that into a rejection. Any ECDSA-certificate server failed.
+- **Fix (`Helpers\StrictCertificateValidator.cs`):** key read with `GetRSAPublicKey()` / `GetECDsaPublicKey()`; accept
+  RSA >= 2048 bits or ECDSA >= 256 bits, reject every other key type (DSA was let through before). Chain, revocation,
+  server-authentication EKU and the MD5/SHA-1 signature rule are unchanged; any exception still rejects. The rejection
+  line now names the key and signature algorithm.
+- **Verified:** build; compiled `IsStrongCertificate` via reflection: RSA 1024 rejected, RSA 2048 / ECDSA P-256 / P-384 /
+  P-521 accepted, the live orbpgqa certificate accepted. Note: during the check orbpgqa served `CN=*.orbit8.com` (Let's
+  Encrypt YR2, RSA key - which the old code also accepts) over both TLS 1.2 and 1.3, not the ECDSA certificate the log
+  and screenshot show, so the server's certificate setup changed or varies. Login to orbpgqa in Excel with this build worked
+  (16-Dec-2026); not yet tried in Excel while the server sends its ECDSA certificate.
+- **Same-issue sweep:** same code in FinalWorkingCode (`Utilities\StrictCertificateValidator.cs`) - fixed on `11.1.2`
+  only (POC), still open on FWC `11.1.0`/`11.1.1`/`11.1.3`; XLEdge's two copies (AIPowered `XLEdge.Addin.Core` and
+  `XLEdge\Utilities`) have it too - not changed. No other `PublicKey.Key` use in either GLSense tree.
