@@ -1557,7 +1557,7 @@ there.**
   `GLSense_GetAccountType`, `GLSense_GetSegmentDFF`) always call the server and don't use Live Calc or the cache, so they were left as they
   are. AIPowered 11.1.3 routes Live Calc through `OnRibbonAction("SingleRefreshToggled")` into its own core, not
   changed here.
-  **Status: FinalWorkingCode `11.1.1`.** Build-verified. VM run (`ExcelSmoke\Tests\OISR-23100.ps1`, QA02, 576 cells,
+  **Status: FinalWorkingCode `11.1.1`, `11.1.2` (`800f600`; re-checked 16-Dec-2026 after the OISR-22975 and parity ports), `11.1.3`.** Build-verified. VM run (`ExcelSmoke\Tests\OISR-23100.ps1`, QA02, 576 cells,
   09-Dec-2026): no `#CALC!` at any stage (quiet B1 changes, B1 changes with 12 grid clicks during the recalc, Range
   refresh, Calculate Now, Live Calc ticked + recalc). Balance requests: exactly 600 = 576 (cache fill by Range refresh)
   + 24 (S5 Range refresh); 0 for every recalculation, including after a Range refresh and with Live Calc ticked; no
