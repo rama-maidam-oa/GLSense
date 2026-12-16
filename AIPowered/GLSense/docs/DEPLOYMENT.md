@@ -140,5 +140,7 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
     - On an existing install: log in, open Reload, choose Online. The new release is listed with its OISR notes, and it downloads and loads.
 17. In Jira, for each ticket:
     - Add a comment with the release date and the build commit (one commit, the version branch only).
+    - **The comment's first line, in bold, says how testers get the build:** either **Hot Reload is sufficient**
+      (DLL-only release: log in, Reload, Online) or **Full MSI uninstall and reinstall needed** (full release).
     - Set the fix version.
     - Move it to **QA Review**. The assignee stays the developer.
