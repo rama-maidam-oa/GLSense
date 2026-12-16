@@ -9686,6 +9686,10 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   orbpgqa.orbit8.com, "X9.62 ECDSA Signature with SHA-384" per the developer's screenshot).
 - **Cause:** `IsStrongCertificate` read `cert.PublicKey.Key`, which on .NET Framework supports only RSA/DSA keys and
   throws for an EC key; the validator's catch turned that into a rejection. Any ECDSA-certificate server failed.
+- **Scope:** every call to the server, not only login - the validator is on every GLSense HttpClient: `ApiHelper`
+  (login, cubes, ledgers, segments, periods, drilldowns, uploads), Sheet/Book Refresh and Snapshot (JSON and zip), job
+  logs/outputs (`GLSubmittedJobsViewModel`), journal attachments, About. The loader's update download (`UpdateManager`)
+  uses its own client and was not affected.
 - **Fix (`Helpers\StrictCertificateValidator.cs`):** key read with `GetRSAPublicKey()` / `GetECDsaPublicKey()`; accept
   RSA >= 2048 bits or ECDSA >= 256 bits, reject every other key type (DSA was let through before). Chain, revocation,
   server-authentication EKU and the MD5/SHA-1 signature rule are unchanged; any exception still rejects. The rejection
@@ -9695,6 +9699,7 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   Encrypt YR2, RSA key - which the old code also accepts) over both TLS 1.2 and 1.3, not the ECDSA certificate the log
   and screenshot show, so the server's certificate setup changed or varies. Login to orbpgqa in Excel with this build worked
   (16-Dec-2026); not yet tried in Excel while the server sends its ECDSA certificate.
-- **Same-issue sweep:** same code in FinalWorkingCode (`Utilities\StrictCertificateValidator.cs`) - fixed on `11.1.2`
-  only (POC), still open on FWC `11.1.0`/`11.1.1`/`11.1.3`; XLEdge's two copies (AIPowered `XLEdge.Addin.Core` and
-  `XLEdge\Utilities`) have it too - not changed. No other `PublicKey.Key` use in either GLSense tree.
+- **Same-issue sweep:** same code in FinalWorkingCode (`Utilities\StrictCertificateValidator.cs`), fixed the same way on
+  `11.1.0`, `11.1.1`, `11.1.2` and `11.1.3`. XLEdge (AIPowered `XLEdge.Addin.Core` and `XLEdge\Utilities`) already had this
+  fix on every branch since 05-Aug-2026 (`c7c98b0`, same RSA 2048 / ECDSA 256 rule). No other `PublicKey.Key` use in either
+  GLSense tree.
