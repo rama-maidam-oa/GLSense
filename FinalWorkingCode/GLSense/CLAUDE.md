@@ -1796,3 +1796,16 @@ in code, not only by fix log. Ported (AIP section in brackets where one exists):
   fixed the same way (its section 161).
 - **Status:** build-verified; harness on the compiled DLL: `~118|1140`, `--1000|--2000`, `--1000`, `1000~`, `~118`,
   `--~118`, `1000,1100|1140` accepted; `9999|1140` -> `9999`. Not run in Excel.
+
+
+## OISR-23149: System.Text.Json and its sibling packages -> 10.0.16 (security, 16-Dec-2026)
+
+- **Why:** GHSA-jhxf-6qff-p2jg / CVE-2026-128145 (.NET denial of service) affects System.Text.Json 10.0.0-10.0.15.
+- **Change (commit `d612ac5`, branch `11.1.3`):** `GLSense.csproj` System.Text.Json and System.Text.Encodings.Web 10.0.16
+  (System.IO.Pipelines and Microsoft.Bcl.AsyncInterfaces follow as dependencies); `GLSenseSetup\OrbitGLSense.vdproj` the four
+  assembly entries 10.0.0.16; `app.config` the two stale 8.0 binding redirects (8.0.0.5 / 8.0.0.0, never shipped) now
+  10.0.0.16. Supporting packages (System.Memory 4.6.3, Buffers 4.6.1, Tasks.Extensions 4.6.3, ValueTuple 4.6.2) already
+  meet 10.0.16's needs.
+  AIPowered 11.1.3 had the same upgrade and shipped in the 16-Dec MSI release (`c884e23`).
+- **Status:** Debug build OK, no vulnerability warning, bin DLLs 10.0.0.16. Not run in Excel. Ships only with a new MSI
+  (uninstall + reinstall); not deployed.
