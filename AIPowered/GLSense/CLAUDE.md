@@ -9703,3 +9703,17 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   `11.1.0`, `11.1.1`, `11.1.2` and `11.1.3`. XLEdge (AIPowered `XLEdge.Addin.Core` and `XLEdge\Utilities`) already had this
   fix on every branch since 05-Aug-2026 (`c7c98b0`, same RSA 2048 / ECDSA 256 rule). No other `PublicKey.Key` use in either
   GLSense tree.
+
+## 163. `~118` first in the Hierarchy list; login servers in file order - aligned with FinalWorkingCode (16-Dec-2026, branch `11.1.3`)
+
+- **Hierarchy list:** `SegmentSelectorViewModel.UpdateHierarchyCombo` sorted the summary accounts with the culture comparison,
+  so `~118` came first, while the value list (SQLite binary), Next/Previous Segment (section 121) and FWC 11.1.2/11.1.3 put
+  it last. Section 157 says this was changed in AIPowered on 14-Dec, but the change was never committed (no AIP commit has
+  it). Now `StringComparer.Ordinal`, the same line as FWC.
+- **Login server list:** `GLLogin.LoadServerList` showed the URLs in file order; FWC (since `215412e`, 06-Aug-2026) shows the
+  default server first, then by name (case-insensitive). Same sort added. Nothing selects a server by list position, so only
+  the display order changes.
+- **Same-issue sweep:** GLAbout and Server Configuration list the URLs in file order in both trees (already the same); no other
+  hierarchy/summary-account sort in Addin.Core. Rest of the `~118` handling already identical in all three trees
+  (ordinal Next/Previous, `ResolveSegmentValueText`, `FindUnknownReferenceValues`).
+- **Status:** AIPowered `11.1.3`, Addin.Core only (DLL-only release possible). Debug build OK; not run in Excel; not committed.

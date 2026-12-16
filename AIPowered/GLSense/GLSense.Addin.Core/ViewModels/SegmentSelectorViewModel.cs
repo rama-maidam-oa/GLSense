@@ -522,7 +522,7 @@ namespace GLSense.Addin.Core.ViewModels
             {
                 var summaryAccounts = _allSegmentValues
                     .Where(x => string.Equals(x.SummaryFlag, "Y", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(x => x.SegmentValue)
+                    .OrderBy(x => x.SegmentValue, StringComparer.Ordinal) // same order as the value list (SQLite binary) and Next/Previous
                     .ToList();
                 HierarchyItems = new ObservableCollection<SegmentValueModel>(summaryAccounts);
             }

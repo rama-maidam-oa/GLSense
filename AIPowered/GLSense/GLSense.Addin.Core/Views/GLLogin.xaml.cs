@@ -205,6 +205,8 @@ namespace GLSense.Addin.Core.Views
                         Address = (string)x.Element("Address"),
                         DefaultURL = (bool?)x.Element("DefaultURL") ?? false
                     })
+                    .OrderByDescending(s => s.DefaultURL)  // true (DefaultURL) first
+                    .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)  // then sort by Name (same as FinalWorkingCode)
                     .ToList();
 
                 cmbServer.ItemsSource = ServerList;
