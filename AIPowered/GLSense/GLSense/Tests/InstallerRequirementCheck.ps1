@@ -29,7 +29,7 @@ Check 'ReadManifest array latest' $IR::ReadManifest('[{"requiresInstaller":"2026
 Check 'ReadManifest object'       $IR::ReadManifest('{"requiresInstaller":"2026-12-11"}') $d11
 Check 'ReadManifest none'         $IR::ReadManifest('[{"version":"11.1.3"}]') $null
 
-Check 'InstallerRelease attribute' ([GLSense.Shared.InstallerRelease]::Read($IR.Assembly)) ([datetime]'2026-12-14')
+Check 'InstallerRelease attribute' ([GLSense.Shared.InstallerRelease]::Read($IR.Assembly)) ([datetime]'2026-12-16')
 Check 'Display' $IR::Display($d11) '11-Dec-2026'
 
 # Task 2: Apply marks rows that need a later installer

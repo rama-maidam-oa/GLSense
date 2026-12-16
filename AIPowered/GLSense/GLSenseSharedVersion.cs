@@ -27,4 +27,4 @@ using System.Reflection;
 // <release_date> in orbit-artifacts.xml; never for a DLL-only release. post_build.cmd writes it into every
 // manifest.json as "requiresInstaller", and the host compares it with its own value to tell "reload" from
 // "install the new MSI" (docs/superpowers/specs/2026-12-14-installer-aware-updates-design.md).
-[assembly: AssemblyMetadata("InstallerRelease", "2026-12-14")]
+[assembly: AssemblyMetadata("InstallerRelease", "2026-12-16")]

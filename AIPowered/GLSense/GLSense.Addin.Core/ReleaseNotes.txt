@@ -1,4 +1,4 @@
-OISR-23133: In Account Assignments, a cell reference holding an account range (such as ~118 to 1140), an excluded value or a non-summary value is accepted instead of being reported as not found
+OISR-23149: Security update of the components GLSense uses to read server data, which needs the new installer. Also includes the earlier fixes OISR-23133, OISR-23112, OISR-23144, OISR-23074, OISR-22982, OISR-23100 and OISR-23122
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
