@@ -1737,3 +1737,16 @@ there.**
 - Same change as FinalWorkingCode `11.1.2` (`1306c6b`), where the compiled check was tested (RSA 1024 rejected, RSA
   2048 / ECDSA P-256/384/521 accepted) and the orbpgqa login worked in Excel. AIPowered 11.1.3: its CLAUDE.md 162.
   **Status: FinalWorkingCode `11.1.0`, `11.1.1`, `11.1.2`, `11.1.3`.** Build-verified on `11.1.1`; not run in Excel here.
+
+## `Drilldowns\DDDatatoWorksheet.cs` (repeat drilldown kept the old scroll position, OISR-23184)
+
+- **Reported:** after scrolling a drilldown sheet (e.g. to AS16) and running the same drilldown again, the new data
+  was written to that sheet but the window stayed scrolled away from A1, so the header and rows were off screen.
+- **Cause:** `PrepareWorksheet` reuses the existing sheet (activate + `Cells.Clear()`), but nothing reset the window's
+  scroll position; a new sheet happened to open at A1.
+- **Fix:** `FinalizeSheet` activates the sheet and calls `Application.Goto(ws.Range["A1"], true)`, which scrolls A1 to
+  the top-left and selects it. Every drilldown type finishes through `FinalizeSheet`.
+- **Same-issue sweep:** `DD_ExcelPrecedents` always adds a new sheet; `Clear_Sheet` / the ledger-refresh clear act on
+  the user's own active sheet; the LOV sheet in `GLLOVs` is hidden. None changed. AIPowered 11.1.3 had the same gap
+  (its CLAUDE.md 164).
+  **Status: FinalWorkingCode `11.1.1`, `11.1.2` (`0cebd28`), `11.1.3`; AIPowered `11.1.3`.** Build-verified; not yet run in Excel.

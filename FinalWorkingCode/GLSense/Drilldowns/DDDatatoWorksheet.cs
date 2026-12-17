@@ -256,6 +256,10 @@ namespace GLSense.Drilldowns
 
                 ws.Tab.Color = DrilldownMetadata.GetOleColor(ddEnum);
 
+                // OISR-23184: a reused sheet keeps the window's old scroll position; show the new data from A1.
+                ws.Activate();
+                DD_ExcelApp.Goto(ws.Range["A1"], true);
+
                 if (DD_win != null)
                     _ = DD_win.Dispatcher.InvokeAsync(() => DD_win.SetProcessMessage("Modifying the ribbon state..."));
 
