@@ -1,4 +1,4 @@
-OISR-23149: Security update of the components GLSense uses to read server data, which needs the new installer. Also includes the earlier fixes OISR-23133, OISR-23112, OISR-23144, OISR-23074, OISR-22982, OISR-23100 and OISR-23122
+OISR-23184: Running a drilldown again into the same sheet now opens it at cell A1, so the header and data are visible right away
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
