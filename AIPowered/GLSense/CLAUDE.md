@@ -9717,3 +9717,15 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   hierarchy/summary-account sort in Addin.Core. Rest of the `~118` handling already identical in all three trees
   (ordinal Next/Previous, `ResolveSegmentValueText`, `FindUnknownReferenceValues`).
 - **Status:** AIPowered `11.1.3`, Addin.Core only (DLL-only release possible). Debug build OK; not run in Excel; not committed.
+
+## 164. Repeat drilldown kept the old scroll position (OISR-23184, 17-Dec-2026, branch `11.1.3`)
+
+- **Reported:** after scrolling a drilldown sheet (e.g. to AS16) and drilling again into the same sheet, the data was
+  written at A1 but the window stayed where it was scrolled, so the header and rows were off screen.
+- **Cause:** `DDDatatoWorksheet.PrepareWorksheet` reuses the sheet (activate + `Cells.Clear()`) without resetting the
+  window's scroll position.
+- **Fix:** `FinalizeSheet` activates the sheet and calls `Application.Goto(ws.Range["A1"], true)` (scrolls A1 to the
+  top-left, selects it). All drilldown types finish there. Same change as FinalWorkingCode 11.1.1/11.1.2/11.1.3.
+- **Same-issue sweep:** `AddinEntry` ledger-refresh clear and `CommonMethods.Clear_Sheet` act on the user's own active
+  sheet; the `GLLOVs` sheet is hidden. None changed.
+- **Status:** AIPowered `11.1.3`, Addin.Core only. Debug build OK; not run in Excel.
