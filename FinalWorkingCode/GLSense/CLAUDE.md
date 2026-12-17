@@ -1694,3 +1694,17 @@ there.**
 - **Verified:** Debug build OK. Not run in Excel on 11.1.2 (11.1.3 VM: A-EscapeCombo, Threading-LedgerRefresh,
   OISR-23022-Drill passed, 15-Dec-2026).
   **Status: FinalWorkingCode `11.1.2`** (staged, not committed).
+
+## `Drilldowns\DDDatatoWorksheet.cs` (repeat drilldown kept the old scroll position, OISR-23184)
+
+- **Reported:** after scrolling a drilldown sheet (e.g. to AS16) and running the same drilldown again, the new data
+  was written to that sheet but the window stayed scrolled away from A1, so the header and rows were off screen.
+- **Cause:** `PrepareWorksheet` reuses the existing sheet (activate + `Cells.Clear()`), but nothing reset the window's
+  scroll position; a new sheet happened to open at A1.
+- **Fix:** `FinalizeSheet` activates the sheet and calls `Application.Goto(ws.Range["A1"], true)`, which scrolls A1 to
+  the top-left and selects it. All drilldown types (Balances, Journals, SubLedgers, Full Journal Entry, custom) finish
+  through `FinalizeSheet`.
+- **Same-issue sweep:** other code that writes into a reused sheet: `DD_ExcelPrecedents` always adds a new sheet;
+  `Clear_Sheet` / the ledger-refresh clear act on the user's own active sheet (their scroll position is theirs); the
+  LOV sheet in `GLLOVs` is hidden. None changed.
+  **Status: FinalWorkingCode `11.1.2`** Build-verified; not yet run in Excel.
