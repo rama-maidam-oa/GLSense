@@ -92,6 +92,26 @@ Authenticode setup:
 
 Each signing call uses up a DigiCert signing operation, so build in **Debug** for routine work and in **Release** only for a real release.
 
+#### Sign only what ships (DigiCert signature quota)
+
+The KeyLocker certificate (order `1272019481`) has a fixed pool of signatures: 1,000, topped up only by buying another 1,000. On 18-Dec-2026 only 87 were left. Every `signtool sign` call counts, including a retry. Before 18-Dec-2026 a full GLSense + XLEdge Release rebuild signed about 9 DLLs per add-in plus the MSIs every time, changed or not.
+
+**What really needs a new signature:** only a file whose bytes changed since it was last signed. Everything else can reuse an earlier signed copy. `sign_file.cmd` does this for you. It is the one script every post-build and setup pre-build signing call goes through, in every GLSense worktree and in XLEdge's copies.
+
+- **Sign cache.** Every project builds deterministically (`<Deterministic>true</Deterministic>`; added to `GLSense.csproj` on 18-Dec-2026), so unchanged code gives a byte-identical DLL. After each signing, the signed copy is kept in `%LOCALAPPDATA%\ORBIT\SignCache\<SHA256 of the unsigned file>\`. When a build produces the same bytes again, the signed copy is put back and the log says `unchanged since last signing, reused the signed copy (no DigiCert signature used)`. Only `changed since last signing ... signing:` lines use a signature.
+  - After a release, the files usually re-signed are the core DLL and whichever of `Contracts` / `Shared` / `Loader.Core` / `GLSense.dll` you changed. `adxloader*.dll`, `e_sqlite3.dll` and the second copy of a DLL (`obj\` and `bin\`) are reused from the cache.
+  - The first Release build on a machine, or after the cache is deleted, signs everything once.
+  - The cache is per machine. Don't delete it before a release.
+- **`ORBIT_SIGN`** (set in the PowerShell window that runs `devenv.com`, never as a permanent variable):
+  - not set, or `ALL`: sign whatever changed (normal release).
+  - `NONE`: sign nothing. Use it to test a Release build for free. XLEdge's MSI build then fails with `XLEDGE0005`.
+  - `GLSense.Addin.Core.dll` (names separated by `;`): sign only those files, for a patch release.
+- **Patch release** (update files only): only the core DLL in the zip ships. Set `ORBIT_SIGN` to its name, and don't build the setup project or sign the MSI.
+- **XLSM / VBA templates** (GLSenseFinanceTemplate, PublisherReport): `SignTemplate.bat` is run by hand. Run it only on the final file you send out, not on every save or test copy.
+- **Test in Debug first.** Switch to Release when the code is final.
+- **If one file fails to sign** (for example a DigiCert timestamp error), run `sign_file.cmd "<that file>" Release` for that file only.
+- **Check the remaining count** in CertCentral before a release. If fewer than ~50 are left, tell the person who manages the DigiCert account before you start.
+
 Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core` used password-protected `.pfx` keys. Those needed a one-time admin `sn -i` import, and every build outside an elevated shell failed with `MSB3325`. They were converted to `.snk` files holding the **same** keys, so the public key tokens did not change.
 
 **XLEdge's Authenticode signing:** XLEdge's `sign_file.cmd` must be present at `AIPowered\XLEdge\` (a gitignored copy of GLSense's). Without it, a Release build fails with `XLEDGE0002`.
@@ -105,7 +125,7 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
    - The MSI has today's timestamp.
    - `manifest.json` has the right `version`, `"release": true`, the OISR text in `notes`, and `requiresInstaller` = the current `InstallerRelease`.
    - The shell DLLs and core DLL are signed (`Get-AuthenticodeSignature` → Valid).
-   - If a DigiCert timestamp call failed during the build, rebuild. A failed signing call doesn't stop the build.
+   - If a DigiCert timestamp call failed during the build, run `sign_file.cmd "<that file>" Release` for that file only. A failed signing call doesn't stop the build.
    - **MSI codes (full release):** compare each new MSI against the one it replaces in orbitbootapp. Read `ProductVersion`, `ProductCode` and `UpgradeCode` with the `WindowsInstaller.Installer` COM object. Check that:
      - the **UpgradeCode is the same** (GLSense `{D4B153A7-1EE7-49BB-94C8-912EC0D469F0}`, XLEdge `{D090F1E0-CA8E-4529-B78D-981652FFF708}`);
      - the **ProductCode is different**;
@@ -115,7 +135,7 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
 
 ### C. Sign and archive (full release only)
 
-7. Sign each MSI with `sign_file.cmd "<msi>" Release`. Check it with `Get-AuthenticodeSignature`: Valid, signer Orbit Analytics.
+7. Sign each MSI with `sign_file.cmd "<msi>" Release` (with `ORBIT_SIGN` not set, `ALL`, or listing the MSI's file name). Check it with `Get-AuthenticodeSignature`: Valid, signer Orbit Analytics.
 8. Copy the MSI, `manifest.json` and zip to the archive folder for the version.
 
 ### D. orbitbootapp (`development`)
