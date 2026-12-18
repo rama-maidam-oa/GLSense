@@ -96,6 +96,16 @@ Each signing call uses up a DigiCert signing operation, so build in **Debug** fo
 
 The KeyLocker certificate (order `1272019481`) has a fixed pool of signatures: 1,000, topped up only by buying another 1,000. On 18-Dec-2026 only 87 were left. Every `signtool sign` call counts, including a retry. Before 18-Dec-2026 a full GLSense + XLEdge Release rebuild signed about 9 DLLs per add-in plus the MSIs every time, changed or not.
 
+**In short: just build Release.** Leave `ORBIT_SIGN` unset and use `/Rebuild` or `/Build`. You don't need to pick which DLLs to sign or worry about signing the same code again. For each file it is asked to sign, `sign_file.cmd` does one of three things:
+
+| The file is… | What happens | Signatures used |
+|---|---|---|
+| already validly signed | skipped | 0 |
+| byte-identical to a file it signed before | the cached signed copy is put back | 0 |
+| actually changed | signed, and a copy is kept for next time | 1 |
+
+After the cache has filled, a release where only the core DLL changed costs about 1–2 signatures per add-in plus the MSI, against about 10 per add-in before. Exceptions: the first Release build on a machine signs everything once, a build on another PC starts again from an empty cache, and the XLSM templates aren't covered (see below).
+
 **What really needs a new signature:** only a file whose bytes changed since it was last signed. Everything else can reuse an earlier signed copy. `sign_file.cmd` does this for you. It is the one script every post-build and setup pre-build signing call goes through, in every GLSense worktree and in XLEdge's copies.
 
 - **Sign cache.** Every project builds deterministically (`<Deterministic>true</Deterministic>`; added to `GLSense.csproj` on 18-Dec-2026), so unchanged code gives a byte-identical DLL. After each signing, the signed copy is kept in `%LOCALAPPDATA%\ORBIT\SignCache\<SHA256 of the unsigned file>\`. When a build produces the same bytes again, the signed copy is put back and the log says `unchanged since last signing, reused the signed copy (no DigiCert signature used)`. Only `changed since last signing ... signing:` lines use a signature.
@@ -125,6 +135,7 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
    - The MSI has today's timestamp.
    - `manifest.json` has the right `version`, `"release": true`, the OISR text in `notes`, and `requiresInstaller` = the current `InstallerRelease`.
    - The shell DLLs and core DLL are signed (`Get-AuthenticodeSignature` → Valid).
+   - **Signing cost:** search the build output for `[sign_file]`. A DLL whose code you didn't change should say `reused the signed copy`. If it says `changed since last signing` on every build, it isn't building to identical bytes and uses a signature each time. Look into it before the next release.
    - If a DigiCert timestamp call failed during the build, run `sign_file.cmd "<that file>" Release` for that file only. A failed signing call doesn't stop the build.
    - **MSI codes (full release):** compare each new MSI against the one it replaces in orbitbootapp. Read `ProductVersion`, `ProductCode` and `UpgradeCode` with the `WindowsInstaller.Installer` COM object. Check that:
      - the **UpgradeCode is the same** (GLSense `{D4B153A7-1EE7-49BB-94C8-912EC0D469F0}`, XLEdge `{D090F1E0-CA8E-4529-B78D-981652FFF708}`);
