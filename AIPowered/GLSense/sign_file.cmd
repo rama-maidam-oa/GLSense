@@ -28,7 +28,10 @@ REM     rebuild that didn't actually change the file's bytes.
 REM   - Release config, file is unsigned, OR its existing certificate has
 REM     expired, OR FORCE was passed: prints the file name/location, then
 REM     (re-)signs it with whatever certificate is currently configured
-REM     below.
+REM     below - unless the sign cache already holds a signed copy of the
+REM     exact same bytes, which is put back instead (no DigiCert call).
+REM   - ORBIT_SIGN (NONE / a list of file names) limits which files are
+REM     signed at all - see "Which files get signed" below.
 REM
 REM Why "signed" alone isn't a good enough skip condition: `signtool verify
 REM /pa` can keep reporting success on an already-signed file purely because
@@ -78,6 +81,24 @@ if not exist "%TARGET_FILE%" (
     exit /b 0
 )
 
+REM ===== Which files get signed (DigiCert signatures are metered: docs\DEPLOYMENT.md "Sign only what ships") =====
+REM ORBIT_SIGN unset or ALL  -> every file passed in, but through the sign cache below, so only a
+REM                             file whose bytes really changed uses a DigiCert signature.
+REM ORBIT_SIGN=NONE          -> sign nothing (a Release build to test, at no cost).
+REM ORBIT_SIGN=a.dll;b.msi   -> only those file names (e.g. a patch: GLSense.Addin.Core.dll).
+if /I "%ORBIT_SIGN%"=="NONE" (
+    echo [sign_file] RELEASE mode - ORBIT_SIGN=NONE, not signing "%TARGET_FILE%".
+    exit /b 0
+)
+if not defined ORBIT_SIGN goto :SignAllowed
+if /I "%ORBIT_SIGN%"=="ALL" goto :SignAllowed
+set "SIGN_LIST=;%ORBIT_SIGN: =%;"
+echo !SIGN_LIST! | findstr /I /L /C:";%~nx1;" >nul
+if errorlevel 1 (
+    echo [sign_file] RELEASE mode - "%~nx1" is not in ORBIT_SIGN, not signing.
+    exit /b 0
+)
+:SignAllowed
 REM ===== Locate signtool.exe (latest installed Windows SDK) =====
 set "SIGNTOOL="
 for %%v in (10.0.26100.0 10.0.22621.0 10.0.22000.0 10.0.19041.0 10.0.17763.0 10.0.16299.0) do (
@@ -104,28 +125,37 @@ set "CERT_PASSWORD=ZWCnQMhPFKbi"
 set "CERT_SHA1=699E762289B0C51419206A0CA3A2591E6BBC1FD2"
 set "TIMESTAMP_URL=http://timestamp.digicert.com"
 
-REM ===== Skip only if already signed AND that signature's cert hasn't expired (unless FORCE) =====
+REM ===== Sign cache: a file is only really re-signed when its unsigned bytes are new =====
+REM Every project builds deterministically (<Deterministic>true</Deterministic>), so unchanged
+REM source gives a byte-identical DLL. After each signing, the signed copy is kept under the
+REM SHA256 of the bytes it was signed from; the next time the same bytes come in (a rebuild of
+REM unchanged code, the obj\ and bin\ copies of one DLL, adxloader*.dll, e_sqlite3.dll) the
+REM signed copy is put back instead of calling DigiCert again.
+set "SIGN_CACHE=%LOCALAPPDATA%\ORBIT\SignCache"
+set "FILE_HASH="
+for /f "usebackq delims=" %%H in (`powershell -NoProfile -Command "(Get-FileHash -Algorithm SHA256 -LiteralPath '%TARGET_FILE%').Hash"`) do set "FILE_HASH=%%H"
+
 if /I "%FORCE_MODE%"=="FORCE" goto :DoSign
 
-"%SIGNTOOL%" verify /pa /q "%TARGET_FILE%" >nul 2>&1
-if !errorlevel! neq 0 (
-    echo [sign_file] RELEASE mode - not currently ^(validly^) signed - signing: "%TARGET_FILE%"
-    goto :DoSign
-)
-
-REM Signature chain/timestamp checks out, but that alone doesn't mean the
-REM embedded certificate itself hasn't expired since it was signed (see the
-REM header comment above) - read the leaf certificate's own NotAfter date
-REM directly and only skip re-signing if it's still in the future.
-set "CERT_STATE="
-for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "try { $sig = Get-AuthenticodeSignature -LiteralPath '%TARGET_FILE%'; if ($sig.SignerCertificate -and $sig.SignerCertificate.NotAfter -gt (Get-Date)) { 'VALID' } else { 'EXPIRED' } } catch { 'EXPIRED' }"`) do set "CERT_STATE=%%D"
-
-if /I "%CERT_STATE%"=="VALID" (
+REM Skip only if already signed AND that signature's cert hasn't expired.
+call :CheckSigned
+if /I "%SIGN_STATE%"=="VALID" (
     echo [sign_file] RELEASE mode - already signed and certificate still valid, skipping: "%TARGET_FILE%"
     exit /b 0
 )
 
-echo [sign_file] RELEASE mode - existing signature's certificate has expired ^(or could not be read^) - re-signing: "%TARGET_FILE%"
+if defined FILE_HASH if exist "%SIGN_CACHE%\%FILE_HASH%\%~nx1" (
+    copy /y "%SIGN_CACHE%\%FILE_HASH%\%~nx1" "%TARGET_FILE%" >nul
+    call :CheckSigned
+    if /I "!SIGN_STATE!"=="VALID" (
+        echo [sign_file] RELEASE mode - unchanged since last signing, reused the signed copy ^(no DigiCert signature used^): "%TARGET_FILE%"
+        exit /b 0
+    )
+    echo [sign_file] RELEASE mode - cached signed copy's certificate has expired - re-signing: "%TARGET_FILE%"
+    goto :DoSign
+)
+
+echo [sign_file] RELEASE mode - changed since last signing ^(%SIGN_STATE%^) - signing: "%TARGET_FILE%"
 
 :DoSign
 "%SIGNTOOL%" sign /csp "%CERT_KSP%" /kc "%CERT_KEY_CONTAINER%" /f "%CERT_FILE%" /p "%CERT_PASSWORD%" /sha1 "%CERT_SHA1%" /tr "%TIMESTAMP_URL%" /td SHA256 /fd SHA256 "%TARGET_FILE%"
@@ -135,5 +165,21 @@ if !errorlevel! neq 0 (
     exit /b 1
 )
 
+if defined FILE_HASH (
+    if not exist "%SIGN_CACHE%\%FILE_HASH%" mkdir "%SIGN_CACHE%\%FILE_HASH%"
+    copy /y "%TARGET_FILE%" "%SIGN_CACHE%\%FILE_HASH%\%~nx1" >nul
+)
+
 echo [sign_file] SUCCESS: signed "%TARGET_FILE%"
+exit /b 0
+
+REM ===== SIGN_STATE = VALID (signed, cert not expired) / EXPIRED / UNSIGNED =====
+REM `signtool verify /pa` alone isn't enough: the timestamp keeps it passing after the cert
+REM expires, but Add-in Express's loader checks the leaf cert's own expiry (see header).
+:CheckSigned
+set "SIGN_STATE=UNSIGNED"
+"%SIGNTOOL%" verify /pa /q "%TARGET_FILE%" >nul 2>&1
+if errorlevel 1 exit /b 0
+set "SIGN_STATE=EXPIRED"
+for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "try { $sig = Get-AuthenticodeSignature -LiteralPath '%TARGET_FILE%'; if ($sig.SignerCertificate -and $sig.SignerCertificate.NotAfter -gt (Get-Date)) { 'VALID' } else { 'EXPIRED' } } catch { 'EXPIRED' }"`) do set "SIGN_STATE=%%D"
 exit /b 0
