@@ -217,7 +217,8 @@ namespace GLSense.Shared
             {
                 new VersionInfo
                 {
-                    Version = "11.1.0",
+                    // Placeholder only (the loaded version comes from ReleaseHistory.json); use this build's own version.
+                    Version = typeof(PathProvider).Assembly.GetName().Version.ToString(3),
                     // Local time, same "yyyy-MM-ddTHH:mm:ss" shape post_build.cmd writes
                     // (see GLSense.Addin.Core\post_build.cmd) - keeps both manifest.json
                     // writers on one consistent, parseable, always-local format.
