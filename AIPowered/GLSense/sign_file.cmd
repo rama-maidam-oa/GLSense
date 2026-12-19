@@ -141,6 +141,7 @@ REM Skip only if already signed AND that signature's cert hasn't expired.
 call :CheckSigned
 if /I "%SIGN_STATE%"=="VALID" (
     echo [sign_file] RELEASE mode - already signed and certificate still valid, skipping: "%TARGET_FILE%"
+    call :Tally SKIPPED
     exit /b 0
 )
 
@@ -149,6 +150,7 @@ if defined FILE_HASH if exist "%SIGN_CACHE%\%FILE_HASH%\%~nx1" (
     call :CheckSigned
     if /I "!SIGN_STATE!"=="VALID" (
         echo [sign_file] RELEASE mode - unchanged since last signing, reused the signed copy ^(no DigiCert signature used^): "%TARGET_FILE%"
+        call :Tally REUSED
         exit /b 0
     )
     echo [sign_file] RELEASE mode - cached signed copy's certificate has expired - re-signing: "%TARGET_FILE%"
@@ -171,6 +173,13 @@ if defined FILE_HASH (
 )
 
 echo [sign_file] SUCCESS: signed "%TARGET_FILE%"
+call :Tally SIGNED
+exit /b 0
+
+REM ===== Signing cost tally: append to SignCache\sign-log.csv, print today's / this month's totals =====
+REM Each post_build/PreBuild call is a separate process, so the running total lives in the log file.
+:Tally
+powershell -NoProfile -Command "$log = '%SIGN_CACHE%\sign-log.csv'; $now = Get-Date; New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null; Add-Content -LiteralPath $log ($now.ToString('yyyy-MM-dd HH:mm:ss') + ',%~1,%TARGET_FILE%'); $lines = @(Get-Content -LiteralPath $log); $d = $now.ToString('yyyy-MM-dd'); $m = $now.ToString('yyyy-MM'); $today = @($lines | Where-Object { $_.StartsWith($d) }); $signedToday = @($today | Where-Object { $_ -like '*,SIGNED,*' }).Count; $signedMonth = @($lines | Where-Object { $_.StartsWith($m) -and $_ -like '*,SIGNED,*' }).Count; '[sign_file] SIGNING COST today: ' + $signedToday + ' signed (DigiCert), ' + ($today.Count - $signedToday) + ' reused/skipped (free) | this month: ' + $signedMonth + ' signed | log: ' + $log"
 exit /b 0
 
 REM ===== SIGN_STATE = VALID (signed, cert not expired) / EXPIRED / UNSIGNED =====
