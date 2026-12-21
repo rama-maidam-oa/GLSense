@@ -642,6 +642,8 @@ namespace GLSense.Addin.Core.ViewModels
         public bool IsEncumbranceVisible => (EncumbranceField != null && (EncumbranceField.IsComboEnabled || EncumbranceField.IsRefEnabled));
         public bool IsJournalSourceVisible => (JournalSourceField != null && (JournalSourceField.IsComboEnabled || JournalSourceField.IsRefEnabled));
         public bool IsJournalCategoryVisible => (JournalCategoryField != null && (JournalCategoryField.IsComboEnabled || JournalCategoryField.IsRefEnabled));
+        // OISR-23225: the filter is journal-based like Source/Category (the server rejects it for Begin/End Balance).
+        public bool IsJournalLineAttributesVisible => IsJournalValidationSatisfied();
 
         // Evaluate the same logic as JournalValidationConverter so ViewModel can
         // decide whether journal comboboxes should be enabled/visible.
@@ -857,6 +859,7 @@ namespace GLSense.Addin.Core.ViewModels
                 OnPropertyChanged(nameof(IsEncumbranceVisible));
                 OnPropertyChanged(nameof(IsJournalSourceVisible));
                 OnPropertyChanged(nameof(IsJournalCategoryVisible));
+                OnPropertyChanged(nameof(IsJournalLineAttributesVisible));
 
                 // Refresh enable state for fields that may depend on other fields
                 try
@@ -2377,6 +2380,7 @@ namespace GLSense.Addin.Core.ViewModels
                             // FinalWorkingCode's identical GLConfiguratorViewModel.cs.
                             ResetField(JournalSourceField);
                             ResetField(JournalCategoryField);
+                            ClearJournalLineAttributes();
                             break;
                         case Encumbrance:
                         case "E":
@@ -2565,6 +2569,7 @@ namespace GLSense.Addin.Core.ViewModels
                 ServiceLocator.Logger?.LogDebug($"ValidateJournalFields: invalid combination - clearing Journal Source/Category (ActivityValid={IsJournalActivityValid}, BalanceTypeValid={IsJournalBalanceTypeValid}, CurrencyTypeValid={IsJournalCurrencyTypeValid}, Activity='{activityValue}', BalanceType='{balanceTypeValue}', CurrencyType='{currencyTypeValue}').");
                 ResetField(JournalSourceField);
                 ResetField(JournalCategoryField);
+                ClearJournalLineAttributes();
             }
             else
             {
@@ -3440,7 +3445,7 @@ namespace GLSense.Addin.Core.ViewModels
             AddConditionalBudgetEncumbrance(values);
             values["Journal Source"] = GetFieldValue(JournalSourceField);
             values["Journal Category"] = GetFieldValue(JournalCategoryField);
-            if (!string.IsNullOrWhiteSpace(JournalLineAttributeRef) || !string.IsNullOrWhiteSpace(JournalLineAttributeText))
+            if (IsJournalValidationSatisfied() && (!string.IsNullOrWhiteSpace(JournalLineAttributeRef) || !string.IsNullOrWhiteSpace(JournalLineAttributeText)))
                 values["Journal Line Attributes"] = JournalLineAttributeFilter.ToFormulaArgument(JournalLineAttributeText, JournalLineAttributeRef);
 
             // Conditional fields
@@ -3922,7 +3927,10 @@ namespace GLSense.Addin.Core.ViewModels
                     ShowWarningAction?.Invoke(jlaError);
                     return;
                 }
-                string jlaArg = JournalLineAttributeFilter.ToFormulaArgument(JournalLineAttributeText, JournalLineAttributeRef);
+                // OISR-23225: no filter when the balance isn't journal-based (Begin/End Balance, Budget...): the server rejects it.
+                string jlaArg = IsJournalValidationSatisfied()
+                    ? JournalLineAttributeFilter.ToFormulaArgument(JournalLineAttributeText, JournalLineAttributeRef)
+                    : JournalLineAttributeFilter.ToFormulaArgument(string.Empty, string.Empty);
 
                 //--- Step 9: Construct and write formula
                 var finalFormula = "=@" + "GLSense_GetBalance(" + string.Join(",", formulaArgs) + "," + jlaArg + ")";
@@ -3957,7 +3965,7 @@ namespace GLSense.Addin.Core.ViewModels
         // null when the filter text is valid (or empty / given by a whole-filter reference), else the message to show.
         private string? ValidateJournalLineAttributes()
         {
-            if (!string.IsNullOrWhiteSpace(JournalLineAttributeRef) || string.IsNullOrWhiteSpace(JournalLineAttributeText))
+            if (!IsJournalValidationSatisfied() || !string.IsNullOrWhiteSpace(JournalLineAttributeRef) || string.IsNullOrWhiteSpace(JournalLineAttributeText))
                 return null;
 
             var conditions = JournalLineAttributeFilter.Parse(JournalLineAttributeText, out string error);

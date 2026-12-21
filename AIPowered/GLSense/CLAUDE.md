@@ -9754,3 +9754,20 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
 - **Same-issue sweep:** the only bracket wrapping of a substituted balance in either tree; FinalWorkingCode 11.1.2/11.1.3
   have the same `SnapshotOpenXml` (fixed). FWC 11.1.1 has no OpenXML snapshot. The old `ExcelFormulaGenerator` path is unused.
 - **Status:** compile-verified (Addin.Core, Debug, unsigned). Not run in Excel.
+
+## 167. Journal Line Attributes shown and written for non-journal balances (OISR-23225, 21-Dec-2026, branch `11.1.3`)
+
+- **Reported (AKS 11.1.2.3):** the Journal Line Attributes row stayed visible for any Activity; a Begin Balance formula with a
+  filter made the server fail the whole sheet refresh ("Begin balance and End balance activity types are not supported for
+  Journal based balances", HTTP 400).
+- **Cause:** Journal Source/Category follow `IsJournalValidationSatisfied()` (Activity Debit/Credit/Net, Balance Type
+  PTD/YTD/CTD/JED*, Currency Type Entered/Total, Actual Flag not Budget); the attributes row (section 150) never did, and
+  `WriteFormulaToCell` always appended the filter.
+- **Fix (Addin.Core only, DLL-only release):** `IsJournalLineAttributesVisible` (= the same rule) hides the row; the filter is
+  cleared where Source/Category are cleared (`ValidateJournalFields`, Actual Flag Budget); the formula gets `""` and Ok skips
+  the filter check when the rule isn't met (covers values set by reference or a saved configuration); the parameter summary
+  leaves it out.
+- **Same-issue sweep:** the configurator is the only place that writes the filter; Journal Source/Category already follow the
+  rule. FinalWorkingCode 11.1.3 / 11.1.3_ADIA have the same code (fixed); 11.1.2 has no attributes row. Formulas already saved
+  with Begin/End Balance and a filter still fail until edited in the configurator.
+- **Status:** compile-verified (Debug, unsigned). Not run in Excel.
