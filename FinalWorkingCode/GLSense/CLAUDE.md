@@ -1839,3 +1839,19 @@ in code, not only by fix log. Ported (AIP section in brackets where one exists):
   the user's own active sheet; the LOV sheet in `GLLOVs` is hidden. None changed. AIPowered 11.1.3 had the same gap
   (its CLAUDE.md 164).
   **Status: FinalWorkingCode `11.1.1`, `11.1.2` (`0cebd28`), `11.1.3`; AIPowered `11.1.3`.** Build-verified; not yet run in Excel.
+
+## `Utilities\SegmentDiscoverer.cs` (Hierarchy Expand/Explode inserted nothing for a cached parent, OISR-23216, 21-Dec-2026)
+
+- **Reported (AKS 11.1.2.3, Fusion cube):** Expand sometimes inserted no child rows and showed no error. Reopening Excel made it work again.
+- **Cause:** `LoadHierarchySegmentValuesAsync` returned an empty list whenever `DataRepository.SegmentValuesHierarchyExists`
+  found the parent already in `SEGMENT_HIERARCHY_CACHE`. That happens after a first Expand/Explode of the parent, or after
+  picking it in the Segment Values window's Hierarchy box. `ExpandSummaryAccountsAsync` still counted the parent as expanded,
+  so no message was shown. The cache is cleared when ledger data is reloaded at login, which is why reopening Excel helped.
+  The code has been like this since the initial import.
+- **Fix:** on a cache hit, read the cached rows with `GetSegmentValuesHierarchy` and build the list with the same level rule
+  as the server path (new shared `AddByLevel`, also used by `BuildListValues`). `GetSegmentValuesHierarchy` reads a NULL description as empty (it stopped the read part-way) and gets `ORDER BY id`,
+  so rows come back in the server's order (also affects the Segment Values window's hierarchy list, same order as before in practice).
+- **Same-issue sweep:** Expand (rows/columns, all levels/one level) and Explode all go through `LoadHierarchySegmentValuesAsync`.
+  `SegmentSelectorViewModel` already reads the cache on a hit. VB glsense calls the server every time (no cache), so it isn't affected.
+  Same fix in AIPowered 11.1.3. Left open: a parent with no children still gives no message.
+- **Status:** FinalWorkingCode 11.1.1, 11.1.2, 11.1.3. Build-verified; `AddByLevel` checked by reflection. Not run in Excel.
