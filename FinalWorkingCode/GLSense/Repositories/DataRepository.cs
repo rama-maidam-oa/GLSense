@@ -303,7 +303,8 @@ namespace GLSense.Repositories
                   AND ledgerId = @ledgerId
                   AND segmentValueSetId = @svsid
                   AND segmentName = @segmentName
-                  AND parent = @parent;";
+                  AND parent = @parent
+                ORDER BY id;";
 
             LogUtility.LogDebug($"DataRepository.GetSegmentValuesHierarchy: CubeId={segValueModel?.CubeId}, LedgerId={segValueModel?.LedgerId}, SegmentName={segValueModel?.SegmentName}, SvsId={segValueModel?.SegmentValueSetId}, Parent={segValueModel?.SegmentValue}");
             try
@@ -316,7 +317,7 @@ namespace GLSense.Repositories
                     SegmentName = reader.GetString(reader.GetOrdinal(SegmentNameCol)),
                     SegmentValueSetId = reader.GetInt64(reader.GetOrdinal(SegmentValueSetIdCol)),
                     SegmentValue = reader.GetString(reader.GetOrdinal(SegmentValueCol)),
-                    Description = reader.GetString(reader.GetOrdinal(DescriptionCol)),
+                    Description = reader.IsDBNull(reader.GetOrdinal(DescriptionCol)) ? string.Empty : reader.GetString(reader.GetOrdinal(DescriptionCol)),
                     SummaryFlag = reader.GetString(reader.GetOrdinal(SummaryFlagCol)),
                     EnabledFlag = reader.GetString(reader.GetOrdinal(EnabledFlagCol)),
                     ApplicationColumnName = reader.GetString(reader.GetOrdinal(ApplicationColumnNameCol)),
