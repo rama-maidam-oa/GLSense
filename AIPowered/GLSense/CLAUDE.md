@@ -9729,3 +9729,17 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
 - **Same-issue sweep:** `AddinEntry` ledger-refresh clear and `CommonMethods.Clear_Sheet` act on the user's own active
   sheet; the `GLLOVs` sheet is hidden. None changed.
 - **Status:** AIPowered `11.1.3`, Addin.Core only. Debug build OK; not run in Excel.
+
+## 165. Hierarchy Expand/Explode inserted nothing for a cached parent (OISR-23216, 21-Dec-2026, branch `11.1.3`)
+
+- **Reported (AKS 11.1.2.3, Fusion cube):** Expand sometimes inserted no child rows, with no error; reopening Excel made it work.
+  The log shows `SegmentValuesHierarchyExists: count=112 ... Parent=10000`, then the action ends with no server call.
+- **Cause:** `SegmentDiscoverer.LoadHierarchySegmentValuesAsync` returned an empty list whenever the parent was already in
+  `SEGMENT_HIERARCHY_CACHE` (after a first Expand/Explode, or picking it in the Segment Values window's Hierarchy box).
+  `ExpandSummaryAccountsAsync` still counted the parent as expanded, so no message. Ledger data reload at login clears the cache.
+- **Fix (Addin.Core only, DLL-only release possible):** on a cache hit, read the rows with `GetSegmentValuesHierarchy` and build
+  the list with the server path's level rule (new shared `AddByLevel`). `GetSegmentValuesHierarchy` reads a NULL description as empty (it stopped the read part-way) and gets `ORDER BY id`.
+- **Same-issue sweep:** Expand (rows/columns, both level options) and Explode share this method. `SegmentSelectorViewModel`
+  already reads the cache on a hit. VB glsense has no cache. FinalWorkingCode 11.1.1/11.1.2/11.1.3 had the same code: fixed.
+  Left open: a parent with no children gives no message.
+- **Status:** build-verified (unsigned), `AddByLevel` checked by reflection. Not run in Excel.
