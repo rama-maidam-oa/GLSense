@@ -665,10 +665,16 @@ namespace GLSense.Utilities
 
             await MessageProgressWindowAsync("Fetching hierarchy data... ");
 
+            // OISR-23216: an earlier Expand/Explode or the Segment Values window may have
+            // cached this parent's hierarchy; use it instead of returning nothing.
             if (DataRepository.SegmentValuesHierarchyExists(selectedHierarchy))
             {
-                LogUtility.LogDebug($"SegmentDiscoverer.LoadHierarchySegmentValuesAsync: hierarchy cache already exists for '{selectedHierarchy.SegmentValue}', skipping fetch.");
-                return new List<string>();
+                var cached = new DataRepository().GetSegmentValuesHierarchy(selectedHierarchy);
+                var cachedValues = new List<string>();
+                foreach (var row in cached)
+                    AddByLevel(cachedValues, row.Level, row.SegmentValue, oneLevel);
+                LogUtility.LogDebug($"SegmentDiscoverer.LoadHierarchySegmentValuesAsync: using cached hierarchy for '{selectedHierarchy.SegmentValue}' ({cached.Count} row(s), {cachedValues.Count} value(s), oneLevel={oneLevel}).");
+                return cachedValues;
             }
 
             var hierarchyData = await HierarhyApiAsync(selectedHierarchy, Token);
@@ -760,28 +766,27 @@ namespace GLSense.Utilities
                 if (record is not Dictionary<string, object> rec)
                     continue;
 
-                int level = GetLevel(rec);
-                string? segmentValue = GetSegmentValue(rec);
-
-                if (string.IsNullOrEmpty(segmentValue))
-                    continue;
-
-                if (oneLevel)
-                {
-                    if (level == 1)
-                        listValues.Add(" " + segmentValue);
-                }
-                else
-                {
-                    if (level >= 1)
-                    {
-                        string sp = new(' ', level);
-                        listValues.Add(sp + segmentValue);
-                    }
-                }
+                AddByLevel(listValues, GetLevel(rec), GetSegmentValue(rec), oneLevel);
             }
 
             return listValues;
+        }
+
+        // Indents a child by its level: level 1 only for one level, every level >= 1 otherwise.
+        private static void AddByLevel(List<string> listValues, int level, string? segmentValue, bool oneLevel)
+        {
+            if (string.IsNullOrEmpty(segmentValue))
+                return;
+
+            if (oneLevel)
+            {
+                if (level == 1)
+                    listValues.Add(" " + segmentValue);
+            }
+            else if (level >= 1)
+            {
+                listValues.Add(new string(' ', level) + segmentValue);
+            }
         }
 
         private static int GetLevel(Dictionary<string, object> rec)
