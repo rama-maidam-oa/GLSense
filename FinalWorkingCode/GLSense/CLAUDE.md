@@ -1861,3 +1861,9 @@ in code, not only by fix log. Ported (AIP section in brackets where one exists):
 - Direct snapshot wrote `=(-87251496.11)+D5`, the server's snapshot job `=-87251496.11+D5`. The bracket wrapping of a
   negative balance in a formula with more than the call is removed; the value is the same (Excel applies the minus first).
 - Same change as AIPowered 11.1.3 (its fix log, section 166). Not run in Excel.
+
+## `ViewModels\GLConfiguratorViewModel.cs` (Journal Line Attributes shown and written for non-journal balances, OISR-23225, 21-Dec-2026)
+
+- The attributes row ignored the journal rule that hides Journal Source/Category, so a Begin/End Balance formula could carry a
+  filter and the server failed the sheet refresh (HTTP 400). Now the row follows `IsJournalValidationSatisfied()`, the filter
+  is cleared with Source/Category, and the formula gets `""` when the rule isn't met. Same change as AIPowered 11.1.3 (section 167).
