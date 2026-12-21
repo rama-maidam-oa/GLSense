@@ -351,7 +351,7 @@ namespace GLSense.Drilldowns
             for (int i = spans.Count - 1; i >= 0; i--)
             {
                 string literal = numbers[i].ToString("R", CultureInfo.InvariantCulture);
-                if (numbers[i] < 0) literal = "(" + literal + ")";
+                // No brackets around a negative balance: Excel applies the minus first, and the job snapshot (server) writes none (OISR-23221).
                 sb.Remove(spans[i].start, spans[i].end - spans[i].start).Insert(spans[i].start, literal);
             }
             result.Count("balance cells -> formula with values");

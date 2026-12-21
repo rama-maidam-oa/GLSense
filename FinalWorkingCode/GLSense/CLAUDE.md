@@ -1724,3 +1724,9 @@ there.**
   `SegmentSelectorViewModel` already reads the cache on a hit. VB glsense calls the server every time (no cache), so it isn't affected.
   Same fix in AIPowered 11.1.3. Left open: a parent with no children still gives no message.
 - **Status:** FinalWorkingCode 11.1.1, 11.1.2, 11.1.3. Build-verified; `AddByLevel` checked by reflection. Not run in Excel.
+
+## `Drilldowns\SnapshotOpenXml.cs` (negative balance in brackets on direct snapshot, not on job snapshot, OISR-23221, 21-Dec-2026)
+
+- Direct snapshot wrote `=(-87251496.11)+D5`, the server's snapshot job `=-87251496.11+D5`. The bracket wrapping of a
+  negative balance in a formula with more than the call is removed; the value is the same (Excel applies the minus first).
+- Same change as AIPowered 11.1.3 (its fix log, section 166). Not run in Excel.
