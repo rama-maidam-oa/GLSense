@@ -9743,3 +9743,14 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   already reads the cache on a hit. VB glsense has no cache. FinalWorkingCode 11.1.1/11.1.2/11.1.3 had the same code: fixed.
   Left open: a parent with no children gives no message.
 - **Status:** build-verified (unsigned), `AddByLevel` checked by reflection. Not run in Excel.
+
+## 166. Snapshot: negative balance in brackets on direct snapshot, not on job snapshot (OISR-23221, 21-Dec-2026, branch `11.1.3`)
+
+- **Reported (AKS 11.1.2.3):** a direct snapshot wrote `=(-87251496.11)+D5`; the same cell from a snapshot job (server,
+  `sheet-snapshot`) gave `=-87251496.11+D5`.
+- **Cause:** `SnapshotOpenXml` (section 123) wrapped a negative balance in brackets when the cell has more than the call.
+- **Fix (Addin.Core only, DLL-only release):** the bracket line is removed. Same value either way: Excel applies the minus
+  sign before `^`, `%`, `*`, `+`, so `2^-1`, `5--2`, `-5%` evaluate as with brackets.
+- **Same-issue sweep:** the only bracket wrapping of a substituted balance in either tree; FinalWorkingCode 11.1.2/11.1.3
+  have the same `SnapshotOpenXml` (fixed). FWC 11.1.1 has no OpenXML snapshot. The old `ExcelFormulaGenerator` path is unused.
+- **Status:** compile-verified (Addin.Core, Debug, unsigned). Not run in Excel.

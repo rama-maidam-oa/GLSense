@@ -1,4 +1,4 @@
-OISR-23216: Hierarchy Expand and Explode now insert the child values again when the same parent value was expanded or picked in the Segment Values window earlier in the same Excel session
+OISR-23216: Hierarchy Expand and Explode now insert the child values again when the same parent value was expanded or picked in the Segment Values window earlier in the same Excel session; OISR-23221: A direct snapshot now writes a negative balance inside a formula without brackets, the same as a snapshot run as a job
 --------------------------------------------------------------------------------
 This file feeds the "notes" field of manifest.json, which post_build.cmd writes
 alongside every build's zip. GLReleaseHistoryBrowser (GLSense\Views\
