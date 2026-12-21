@@ -1125,7 +1125,8 @@ namespace GLSense.Addin.Core.Repositories
                   AND ledgerId = @ledgerId
                   AND segmentValueSetId = @svsid
                   AND segmentName = @segmentName
-                  AND parent = @parent;";
+                  AND parent = @parent
+                ORDER BY id;";
 
             var result = new ObservableCollection<SegmentValueModel>();
             try
@@ -1149,7 +1150,7 @@ namespace GLSense.Addin.Core.Repositories
                         SegmentName = reader.GetString(reader.GetOrdinal(SegmentNameCol)),
                         SegmentValueSetId = reader.GetInt64(reader.GetOrdinal(SegmentValueSetIdCol)),
                         SegmentValue = reader.GetString(reader.GetOrdinal("segmentValue")),
-                        Description = reader.GetString(reader.GetOrdinal("description")),
+                        Description = reader.IsDBNull(reader.GetOrdinal("description")) ? string.Empty : reader.GetString(reader.GetOrdinal("description")),
                         SummaryFlag = reader.GetString(reader.GetOrdinal("summaryFlag")),
                         EnabledFlag = reader.GetString(reader.GetOrdinal("enabledFlag")),
                         ApplicationColumnName = reader.GetString(reader.GetOrdinal(ApplicationColumnNameCol)),
