@@ -829,7 +829,8 @@
                             </Grid>
 
                             <!-- Row 13b: Journal Line Attributes (OISR-23074) - filter text or a cell holding the whole filter -->
-                            <Grid Style="{StaticResource ConfigRowStyle}">
+                            <Grid Style="{StaticResource ConfigRowStyle}"
+                                  Visibility="{Binding IsJournalLineAttributesVisible, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="140"/>
                                     <ColumnDefinition Width="*"/>
