@@ -116,7 +116,7 @@ After the cache has filled, a release where only the core DLL changed costs abou
   - not set, or `ALL`: sign whatever changed (normal release).
   - `NONE`: sign nothing. Use it to test a Release build for free. XLEdge's MSI build then fails with `XLEDGE0005`.
   - `GLSense.Addin.Core.dll` (names separated by `;`): sign only those files, for a patch release.
-- **Patch release** (update files only): only the core DLL in the zip ships. Set `ORBIT_SIGN` to its name, and don't build the setup project or sign the MSI.
+- **Patch release** (update files only): only the core DLL in the zip ships. Build the solution only (step 5). The setup project is not part of the solution build, so the shell DLLs and the MSI aren't signed. Don't sign the MSI.
 - **XLSM / VBA templates** (GLSenseFinanceTemplate, PublisherReport): `SignTemplate.bat` is run by hand. Run it only on the final file you send out, not on every save or test copy.
 - **Test in Debug first.** Switch to Release when the code is final.
 - **If one file fails to sign** (for example a DigiCert timestamp error), run `sign_file.cmd "<that file>" Release` for that file only.
@@ -126,13 +126,13 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
 
 **XLEdge's Authenticode signing:** XLEdge's `sign_file.cmd` must be present at `AIPowered\XLEdge\` (a gitignored copy of GLSense's). Without it, a Release build fails with `XLEDGE0002`.
 
-5. Build each solution with `devenv.com <sln> /Rebuild Release`, run from PowerShell (from Bash it exits without building). The Release build:
+5. Build each solution with `devenv.com <sln> /Build Release` (or `/Rebuild Release`), run from PowerShell (from Bash it exits without building). It:
    - signs the core DLLs before zipping;
-   - writes the manifest and zip, plus `InstallerPayload\Orbit<Name>.zip`;
-   - signs the shell DLLs in the setup project's pre-build step;
-   - builds the MSI.
+   - writes the manifest and zip, plus `InstallerPayload\Orbit<Name>.zip`.
+
+   The setup project (`OrbitGLSense` / `OrbitXLEdge`) is **not** part of the solution build (since 21-Dec-2026), so a patch release never signs the shell DLLs. **Full release only:** also run `devenv.com <sln> /Build Release /Project OrbitGLSense` (XLEdge: `/Project OrbitXLEdge`). That signs the shell DLLs in the setup project's pre-build step and builds the MSI.
 6. Verify each build:
-   - The MSI has today's timestamp.
+   - Full release: the MSI has today's timestamp.
    - `manifest.json` has the right `version`, `"release": true`, the OISR text in `notes`, and `requiresInstaller` = the current `InstallerRelease`.
    - The shell DLLs and core DLL are signed (`Get-AuthenticodeSignature` → Valid).
    - **Signing cost:** search the build output for `[sign_file]`. A DLL whose code you didn't change should say `reused the signed copy`. If it says `changed since last signing` on every build, it isn't building to identical bytes and uses a signature each time. Look into it before the next release. Each `[sign_file] SIGNING COST` line gives the running total for this machine: signatures used today, files reused or skipped for free, and signatures used this month. The last such line in a build gives the build's total. The full history, one line per file, is in `%LOCALAPPDATA%\ORBIT\SignCache\sign-log.csv`.
