@@ -29,6 +29,7 @@ namespace GLSense.Addin.Core.Utilities.InstallerUpdate
         public const string UpdaterError = "UpdaterError";
         // the user's own choice
         public const string NotNow = "NotNow";
+        public const string Downloaded = "Downloaded";   // Download only: the user installs it, no offer again
 
         public static bool IsSuccess(string code) => code == Installed || code == InstalledRestartNeeded;
 
@@ -77,7 +78,7 @@ namespace GLSense.Addin.Core.Utilities.InstallerUpdate
                 case InstallerDisabledByPolicy:
                 case PrerequisiteMissing:
                 case InstallBlockedByPolicy:
-                    return "Contact your IT team. You can download the installer and send it to them, with the details below.";
+                    return "Contact your IT team. You can download the installer and send it to them, with the details from Copy details for IT.";
                 case NotInstalledByInstaller:
                     return "Install it yourself from the downloaded file, or contact your IT team.";
                 case LowDiskSpace:
@@ -87,15 +88,15 @@ namespace GLSense.Addin.Core.Utilities.InstallerUpdate
                 case QuarantinedBySecurity:
                 case BlockedByAsr:
                 case UpdaterBlocked:
-                    return "Install it yourself from the downloaded file, or send the details below to your IT team.";
+                    return "Install it yourself from the downloaded file, or send the details (Copy details for IT) to your IT team.";
                 case VerificationFailed:
-                    return "Try again later. If it keeps happening, send the details below to your IT team.";
+                    return "Try again later. If it keeps happening, send the details (Copy details for IT) to your IT team.";
                 case ExcelStillRunning:
                 case InstallerBusy:
                     return "The update will be offered again the next time you log in.";
                 case InstallFailed:
                 case UpdaterError:
-                    return "Install it yourself from the downloaded file, or send the details below to your IT team.";
+                    return "Install it yourself from the downloaded file, or send the details (Copy details for IT) to your IT team.";
                 default:
                     return "";
             }

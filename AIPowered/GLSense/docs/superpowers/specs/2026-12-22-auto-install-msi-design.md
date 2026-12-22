@@ -100,15 +100,16 @@ Checks stay in the add-in either way: size, SHA256 when the server sends it, and
    1. Copy `GLSense.Updater.exe` to `InstallerUpdate\updater\`, start it with:
       `--msi "GLSense=<path>" [--msi "XLEdge=<path>"] --excel-pids <pid list> --result "<result.json>" --started "<started.flag>" --log-dir "<dir>" [--relaunch]`
    2. Wait <= 15 s for `started.flag`. Missing -> blocked by security software (see diagnosis), stop, Excel stays.
-   3. Log out cleanly (same as Logout), then `Application.Quit`.
+   3. `Application.Quit` (no Logout first: Logout also logs XLEdge out and shows a message; closing Excel normally doesn't
+      log out either, and the server session expires as usual).
    4. Updater: window "Waiting for Excel to close..." (Wait / Cancel). Waits until **all** `EXCEL.EXE` of this user
       session have exited (not only the listed PIDs - hidden instances load the add-in too). Timeout 10 min, then asks.
    5. Updater: for each MSI, `msiexec /i "<msi>" /passive /norestart /l*v "<log>"`. 1618 -> retry 3x 20 s apart.
    6. Updater: reads event logs for its diagnosis, writes `result.json`, optionally starts Excel (`--relaunch`).
 7. **Next Excel start** (`AddinEntry.Initialize`, after the ribbon is up): if `result.json` exists, show the outcome
    message once, log it, move it to `result-<date>.json`.
-8. **Remember the outcome** in `InstallerUpdate\state.json` (`{ msiReleaseDate, outcome, when }`): after "Not now" or
-   a policy/security block, the next logins for the **same** MSI date show no prompt (the old one-line installer
+8. **Remember the outcome** in `InstallerUpdate\state.json` (`{ msiReleaseDate, outcome, when }`): after "Not now",
+   "Download only" (outcome `Downloaded`) or a policy/security block, the next logins for the **same** MSI date show no prompt (the old one-line installer
    message instead). A newer MSI date prompts again. The Version History / Reload window keeps working as today.
 
 ## User interface

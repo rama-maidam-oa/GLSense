@@ -1,0 +1,193 @@
+<views:BaseWindow x:Class="GLSense.Addin.Core.Views.GLInstallerUpdate"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                  xmlns:views="clr-namespace:GLSense.Addin.Core.Views"
+                  xmlns:iconPacks="clr-namespace:MahApps.Metro.IconPacks;assembly=MahApps.Metro.IconPacks.FontAwesome"
+                  mc:Ignorable="d"
+                  WindowCaption="GLSense Installer Update"
+                  IconSymbol="CloudArrowDownSolid"
+                  SizeToContent="Height"
+                  Width="520" MinHeight="240"
+                  ResizeMode="NoResize"
+                  WindowStyle="None"
+                  Background="#F8F9FA">
+
+    <!-- OISR-23238: offer, download, check and start the installer update (spec "User interface"). One window, several
+         panels; GLInstallerUpdate.xaml.cs shows one panel and its buttons at a time. -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/GLSense.Addin.Core;component/Themes/GlobalStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Body" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="Margin" Value="0,2,0,2"/>
+            </Style>
+            <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                <Setter Property="Width" Value="90"/>
+            </Style>
+            <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
+                <Setter Property="Margin" Value="8,0,0,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="FooterButton" TargetType="Button" BasedOn="{StaticResource DynamicContentButton}">
+                <Setter Property="Margin" Value="8,0,0,0"/>
+                <Setter Property="Padding" Value="12,4"/>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================= Header ================= -->
+        <Border Grid.Row="0" Style="{StaticResource HeaderBar}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <iconPacks:PackIconFontAwesome Kind="CloudArrowDownSolid" Style="{StaticResource LargeIcon}"/>
+                    <TextBlock Text="GLSense Installer Update" Style="{StaticResource TitleHeaderTextBlock}"/>
+                </StackPanel>
+                <Button Grid.Column="1" Style="{StaticResource CustomWindowCloseButtonStyle}" Click="BtnHeaderClose_Click"/>
+            </Grid>
+        </Border>
+
+        <!-- ================= Content ================= -->
+        <Border Grid.Row="1" Style="{StaticResource ContentBorderStyle}" Margin="0,2,0,0" Padding="14,12">
+            <Grid>
+                <!-- 1. Offer -->
+                <StackPanel x:Name="OfferPanel">
+                    <StackPanel Orientation="Horizontal">
+                        <iconPacks:PackIconFontAwesome Kind="CircleInfoSolid" Width="20" Height="20" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtOfferTitle" Style="{StaticResource Heading}" Text="A new GLSense installer is available"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Caption}" Text="Installed:"/>
+                            <TextBlock x:Name="TxtInstalled" Style="{StaticResource Body}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Caption}" Text="Available:"/>
+                            <TextBlock x:Name="TxtAvailable" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="StepsPanel" Margin="0,12,0,0">
+                        <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Text="What happens if you install now"/>
+                        <TextBlock Style="{StaticResource Body}" Margin="10,2,0,0" Text="1.  The installer is downloaded and checked."/>
+                        <TextBlock Style="{StaticResource Body}" Margin="10,2,0,0" Text="2.  Excel closes. You are asked to save any open work."/>
+                        <TextBlock Style="{StaticResource Body}" Margin="10,2,0,0" Text="3.  GLSense is updated. No administrator rights are needed."/>
+                        <TextBlock x:Name="TxtStepReopen" Style="{StaticResource Body}" Margin="10,2,0,0" Text="4.  Excel opens again."/>
+                    </StackPanel>
+
+                    <Border x:Name="OfferBlockedPanel" Visibility="Collapsed" Margin="0,12,0,0" Padding="10,8" CornerRadius="4"
+                            Background="#FFF8E1" BorderBrush="#F0C36D" BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <iconPacks:PackIconFontAwesome Kind="TriangleExclamationSolid" Width="16" Height="16" Foreground="#B7791F" VerticalAlignment="Center"/>
+                                <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Margin="8,0,0,0" Text="GLSense can't be updated from Excel on this computer"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtOfferWhy" Style="{StaticResource Body}" Margin="24,6,0,0"/>
+                            <TextBlock x:Name="TxtOfferWhat" Style="{StaticResource Body}" Margin="24,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <CheckBox x:Name="ChkReopen" Style="{StaticResource ModernCheckBox}" IsChecked="True" Margin="0,12,0,0"
+                              Content="Reopen Excel when the update is finished" Checked="ChkReopen_Changed" Unchecked="ChkReopen_Changed"/>
+                    <TextBlock x:Name="TxtWarning" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,8,0,0" Foreground="#B7791F"/>
+                </StackPanel>
+
+                <!-- 2. Working: download, check, start -->
+                <StackPanel x:Name="WorkingPanel" Visibility="Collapsed">
+                    <TextBlock x:Name="TxtWorking" Style="{StaticResource Body}" FontWeight="SemiBold" Text="Downloading the installer..."/>
+                    <ProgressBar x:Name="WorkingProgress" Style="{StaticResource ModernProgressBar}" Height="8" Margin="0,10,0,4" Minimum="0" Maximum="100"/>
+                    <TextBlock x:Name="TxtWorkingDetail" Style="{StaticResource Body}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                </StackPanel>
+
+                <!-- 3. Confirm Excel closing -->
+                <StackPanel x:Name="ConfirmPanel" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <iconPacks:PackIconFontAwesome Kind="CircleCheckSolid" Width="20" Height="20" Foreground="SeaGreen" VerticalAlignment="Center"/>
+                        <TextBlock Style="{StaticResource Heading}" Foreground="SeaGreen" Text="The installer is ready"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Body}" Margin="0,10,0,0" Text="Excel will now close to install the update. Save your work when Excel asks."/>
+                    <TextBlock Style="{StaticResource Body}" Margin="0,4,0,0" Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="If you choose Cancel in Excel's save prompt, Excel stays open and the update waits until you close Excel."/>
+                </StackPanel>
+
+                <!-- 4. Saved (Download only) -->
+                <StackPanel x:Name="SavedPanel" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <iconPacks:PackIconFontAwesome Kind="CircleCheckSolid" Width="20" Height="20" Foreground="SeaGreen" VerticalAlignment="Center"/>
+                        <TextBlock Style="{StaticResource Heading}" Foreground="SeaGreen" Text="Installer downloaded"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtSaved" Style="{StaticResource Body}" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="TxtSavedHint" Style="{StaticResource Body}" Margin="0,4,0,0" Foreground="{StaticResource TextSecondaryBrush}"
+                               Text="Close Excel, then double-click the file to install it."/>
+                </StackPanel>
+
+                <!-- 5. Problem (blocked or failed) -->
+                <StackPanel x:Name="ProblemPanel" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <iconPacks:PackIconFontAwesome Kind="CircleExclamationSolid" Width="20" Height="20" Foreground="Firebrick" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtProblemTitle" Style="{StaticResource Heading}" Foreground="Firebrick" Text="GLSense can't be updated from Excel on this computer"/>
+                    </StackPanel>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource Caption}" Text="Why:"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="TxtWhy" Style="{StaticResource Body}"/>
+                        <TextBlock Grid.Row="1" Style="{StaticResource Caption}" Text="What to do:"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="TxtWhat" Style="{StaticResource Body}"/>
+                        <TextBlock Grid.Row="2" x:Name="ProblemFileCaption" Style="{StaticResource Caption}" Text="Installer:"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="TxtProblemFile" Style="{StaticResource Body}"/>
+                    </Grid>
+                    <TextBlock x:Name="TxtCopied" Style="{StaticResource Body}" Visibility="Collapsed" Margin="0,8,0,0" Foreground="SeaGreen"
+                               Text="Details copied. Paste them into an email to your IT team."/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= Buttons ================= -->
+        <Border Grid.Row="2" Background="White" CornerRadius="6" BorderThickness="1" BorderBrush="#E9ECEF" Padding="8,6" Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnInstall" Style="{StaticResource FooterButton}" Content="Download and Install" Click="BtnInstall_Click"
+                        ToolTip="Download the installer, close Excel and install the update."/>
+                <Button x:Name="BtnDownload" Style="{StaticResource FooterButton}" Content="Download only" Click="BtnDownload_Click"
+                        ToolTip="Save the checked installer to your Downloads folder, to install later or send to your IT team."/>
+                <Button x:Name="BtnContinue" Style="{StaticResource FooterButton}" Content="Continue" Click="BtnContinue_Click" Visibility="Collapsed"
+                        ToolTip="Close Excel and install the update."/>
+                <Button x:Name="BtnOpenFolder" Style="{StaticResource FooterButton}" Content="Open folder" Click="BtnOpenFolder_Click" Visibility="Collapsed"
+                        ToolTip="Open the folder that holds the installer."/>
+                <Button x:Name="BtnCopyDetails" Style="{StaticResource FooterButton}" Content="Copy details for IT" Click="BtnCopyDetails_Click" Visibility="Collapsed"
+                        ToolTip="Copy the technical details for your IT team."/>
+                <Button x:Name="BtnCancel" Style="{StaticResource FooterButton}" Content="Cancel" Click="BtnCancel_Click" Visibility="Collapsed"/>
+                <Button x:Name="BtnNotNow" Style="{StaticResource FooterButton}" Content="Not now" Click="BtnNotNow_Click" IsDefault="True"
+                        ToolTip="Don't update now. This installer is not offered again; a newer one will be."/>
+                <Button x:Name="BtnClose" Style="{StaticResource FooterButton}" Content="Close" Click="BtnClose_Click" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</views:BaseWindow>

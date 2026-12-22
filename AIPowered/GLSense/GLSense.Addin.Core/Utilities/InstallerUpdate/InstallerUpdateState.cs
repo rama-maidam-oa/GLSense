@@ -56,7 +56,7 @@ namespace GLSense.Addin.Core.Utilities.InstallerUpdate
             new InstallerUpdateState(Path.Combine(ServiceLocator.Paths.Root, "InstallerUpdate"));
 
         /// <summary>
-        /// False when the user already said "Not now" to this installer date, or it was blocked on this computer.
+        /// False when the user already said "Not now" to this installer date, downloaded it, or it was blocked on this computer.
         /// A later installer date is always offered.
         /// </summary>
         public bool ShouldOffer(DateTime msiReleaseDate)
@@ -64,7 +64,7 @@ namespace GLSense.Addin.Core.Utilities.InstallerUpdate
             InstallerState s = ReadState();
             if (s == null) return true;
             bool sameInstaller = string.Equals(s.MsiReleaseDate, msiReleaseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal);
-            return !(sameInstaller && (s.Outcome == InstallerOutcome.NotNow || InstallerOutcome.IsBlocked(s.Outcome)));
+            return !(sameInstaller && (s.Outcome == InstallerOutcome.NotNow || s.Outcome == InstallerOutcome.Downloaded || InstallerOutcome.IsBlocked(s.Outcome)));
         }
 
         public InstallerState ReadState()

@@ -77,19 +77,20 @@ existing HttpClient setup with `StrictCertificateValidator`, no proxy, Bearer to
 Files: `GLSense.Addin.Core\Utilities\PostLoginUpdateCheck.cs`, new `InstallerUpdate\InstallerUpdateFlow.cs`,
 `AddinEntry.cs` (show `result.json` after start-up).
 
-- [ ] 4.1 `PostLoginUpdateCheck`: if `GetRequiredInstaller()` or the server date says a newer MSI exists and
+- [x] 4.1 `PostLoginUpdateCheck`: if `GetRequiredInstaller()` or the server date says a newer MSI exists and
       `state.json` doesn't suppress it -> `InstallerUpdateFlow.Offer(...)` instead of today's one-line message.
-- [ ] 4.2 New window `Views\GLInstallerUpdate.xaml(.cs)` (BaseWindow) with the four states of spec "User interface"
+- [x] 4.2 New window `Views\GLInstallerUpdate.xaml(.cs)` (BaseWindow) with the four states of spec "User interface"
       (offer, download/check, can't install, saved). Render each state off-screen from the built DLL and review
       screenshots before wiring the flow.
-- [ ] 4.3 Download with the busy overlay step line ("Downloading: x of y MB"); then Download -> copy to the
+- [x] 4.3 Download with the busy overlay step line ("Downloading: x of y MB"); then Download -> copy to the
       Downloads folder + "Open folder"; Install -> copy updater to temp, `Process.Start`, wait <= 15 s for
       `started.flag` (diagnose `BlockedByAsr` / `UpdaterBlocked` otherwise, Excel stays open), then Logout and
       `Application.Quit` on Excel's thread.
-- [ ] 4.4 "Copy details for IT" button on every blocked/failed message (clipboard + GLSense log).
-- [ ] 4.5 `AddinEntry.Initialize`: if `result.json` exists -> show its message once (after the ribbon is up), log,
+- [x] 4.4 "Copy details for IT" button on every blocked/failed message (clipboard + GLSense log).
+- [x] 4.5 `AddinEntry.Initialize`: if `result.json` exists -> show its message once (after the ribbon is up), log,
       rename to `result-<date>.json`; update `state.json`.
-- [ ] 4.6 Same-issue sweep: every other place that tells the user to install an MSI (Reload window "Needs installer"
+- [x] 4.6 (22-Dec: the Reload window's "Needs installer of ..." rows and the Offline refusal stay as they are - they
+      describe a DLL release; the installer itself is now offered by GLInstallerUpdate after login.) Same-issue sweep: every other place that tells the user to install an MSI (Reload window "Needs installer"
       rows, Offline refusal) -> point to the new flow or leave with reason.
 
 ## Phase 5 - VM test matrix (non-admin user, fake server from 0.3)

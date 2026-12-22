@@ -215,6 +215,7 @@
     <Compile Include="Utilities\InstallerUpdate\InstallerOutcome.cs" />
     <Compile Include="Utilities\InstallerUpdate\InstallerPreChecks.cs" />
     <Compile Include="Utilities\InstallerUpdate\InstallerUpdateClient.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerUpdateFlow.cs" />
     <Compile Include="Utilities\InstallerUpdate\InstallerUpdateState.cs" />
     <Compile Include="Utilities\InstallerUpdate\InstallerVerifier.cs" />
     <Compile Include="Utilities\MouseWheelFocusHelper.cs" />
@@ -271,6 +272,9 @@
     </Compile>
     <Compile Include="Views\GLSegmentDiscovery.xaml.cs">
       <DependentUpon>GLSegmentDiscovery.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\GLInstallerUpdate.xaml.cs">
+      <DependentUpon>GLInstallerUpdate.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\GLExpandOptions.xaml.cs">
       <DependentUpon>GLExpandOptions.xaml</DependentUpon>
@@ -393,6 +397,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\GLSegmentDiscovery.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\GLInstallerUpdate.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
