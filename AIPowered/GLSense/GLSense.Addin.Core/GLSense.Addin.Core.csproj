@@ -211,6 +211,12 @@
     <Compile Include="Utilities\CommonFunctions.cs" />
     <Compile Include="Utilities\CommonMethods.cs" />
     <Compile Include="Utilities\PostLoginUpdateCheck.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstalledHost.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerOutcome.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerPreChecks.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerUpdateClient.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerUpdateState.cs" />
+    <Compile Include="Utilities\InstallerUpdate\InstallerVerifier.cs" />
     <Compile Include="Utilities\MouseWheelFocusHelper.cs" />
     <Compile Include="Utilities\DataGridColumnFillHelper.cs" />
     <Compile Include="Utilities\PeriodsDiscoverer.cs" />

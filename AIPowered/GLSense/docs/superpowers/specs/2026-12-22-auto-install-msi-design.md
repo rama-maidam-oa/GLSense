@@ -210,11 +210,12 @@ A short message once, after the ribbon is up:
 | Blocker | Detection | Outcome code | Message |
 |---|---|---|---|
 | Customer turned it off | `HKLM\SOFTWARE\Policies\Orbit Analytics\GLSense` `DisableInstallerUpdate=1` (also HKCU), or server `selfInstall:false` | `DisabledByOrganisation` | "Your organisation manages GLSense updates. Contact your IT team." Download only. |
-| Installed per-machine by IT | `MsiGetProductInfoEx` / `MsiEnumRelatedProducts(upgradeCode)` -> context MACHINE | `ManagedInstall` | "GLSense was installed by your IT team. Updates must come from them too." Download only. |
+| Installed per-machine by IT | `MsiEnumRelatedProducts(upgradeCode)` + `MsiEnumProductsEx` -> context MACHINE or USERMANAGED | `ManagedInstall` | "GLSense was installed by your IT team. Updates must come from them too." Download only. |
+| Not installed with the MSI (no product with this UpgradeCode, e.g. a developer registration) | same calls find nothing | `NotInstalledByInstaller` | Download only. If msi.dll can't be asked at all, installing stays allowed. |
 | Windows Installer off | `HKLM\SOFTWARE\Policies\Microsoft\Windows\Installer` `DisableMSI` 1/2, `DisableUserInstalls` 1 | `InstallerDisabledByPolicy` | "Your company's settings don't allow you to install software. Contact your IT team." Download only. |
-| Prerequisite missing | .NET `Release` < 533320; VSTO runtime key missing | `PrerequisiteMissing` | "This update needs a Windows component that only an administrator can install." Download only. |
+| Prerequisite missing | .NET `Release` < 533320 (the MSI's own launch condition). VSTO runtime not checked: the add-in is an Add-in Express COM add-in and the MSI doesn't require it | `PrerequisiteMissing` | "This update needs a Windows component that only an administrator can install." Download only. |
 | Low disk space | < 3 x MSI size free on the LocalAppData drive | `LowDiskSpace` | "Not enough free disk space to install the update." |
-| Shared / VDI session | `SESSIONNAME` starts with `ICA-`/`RDP-`, Citrix keys | warning only | "In shared environments updates are usually installed by IT." Install still allowed. |
+| Shared / VDI session | `SESSIONNAME` starts with `ICA`, or `HKLM\SOFTWARE\Citrix\VirtualDesktopAgent` exists (a plain remote desktop to the user's own PC is not counted) | warning only | "In shared environments updates are usually installed by IT." Install still allowed. |
 
 ### Part 2 - diagnosed after a failure
 

@@ -15,7 +15,7 @@ user text and Jira.
 - [x] 0.2 (22-Dec: identical to GLSense - per-user, word count 10, adxregistrator /privileges=user, same two
       Upgrade rows, same cleanup action. Same fix applies.) Check XLEdge's installer the same way (Property, Upgrade, CustomAction tables, summary word count) and note
       the result in the spec. If it needs admin or differs, decide before phase 6.
-- [ ] 0.3 Local fake server for testing: a folder + small `HttpListener` script under `ExcelSmoke\` that serves
+- [x] 0.3 (`ExcelSmoke\Tools\FakeInstallerServer.ps1`, modes Normal / WrongSha / NoInfo / ServerOff / Truncate) Local fake server for testing: a folder + small `HttpListener` script under `ExcelSmoke\` that serves
       `addon-download` (and the installer details) from a local MSI (test-only, not in the product).
 
 ## Phase 1 - installer: same-version upgrade (option B)
@@ -61,13 +61,15 @@ existing HttpClient setup with `StrictCertificateValidator`, no proxy, Bearer to
 `InstallerVerifier.cs` (SHA256 + WinVerifyTrust + signer name), `InstallerUpdateState.cs` (state.json, result.json),
 `InstalledHost.cs` (host `InstallerRelease` via reflection-only read of GLSense.dll; per-user vs machine via `msi.dll`).
 
-- [ ] 3.1 Client: `GetInfoAsync(addonKey)` (installer details) -> null on 404/error (logged);
+- [x] 3.1 Client: `GetInfoAsync(addonKey)` (installer details) -> null on 404/error (logged);
       `DownloadAsync(addonKey, info, progress, token)` from `web/secure/addon-download` to
       `GLSense_Logs\InstallerUpdate\`; size and SHA256 checked; partial file deleted on any failure.
-- [ ] 3.2 Pre-checks per spec part 1, each returning an outcome code + message; pure functions over values read
+- [x] 3.2 Pre-checks per spec part 1, each returning an outcome code + message; pure functions over values read
       from registry/env so they can be self-checked with a harness.
-- [ ] 3.3 Verifier: WinVerifyTrust (WTD_REVOKE_NONE, UI none), signer subject must contain "Orbit Analytics".
-- [ ] 3.4 Verify: reflection harness on the built DLL for pre-check mapping, verifier (signed / unsigned / tampered
+- [x] 3.3 Verifier: WinVerifyTrust (WTD_REVOKE_NONE, UI none), signer subject must contain "Orbit Analytics".
+- [x] 3.4 (22-Dec: 44/44 checks on the built Debug DLL - pre-check table, live read of this PC, host InstallerRelease,
+      verifier on the released signed MSI / unsigned Debug MSI / tampered / wrong sha / wrong size / missing / locked,
+      state and result files, client against the fake server in every mode and with the server down.) Verify: reflection harness on the built DLL for pre-check mapping, verifier (signed / unsigned / tampered
       MSI), state round-trip.
 
 ## Phase 4 - core: prompt, start updater, quit Excel, show result

@@ -39,10 +39,10 @@ When the developer says **"autoinstallmsi.md"**, development of this feature sta
 | Phase | State |
 |---|---|
 | Design / spec | done 22-Dec-2026, waiting for go |
-| 0 Prerequisites | 0.2 done (XLEdge installer same as GLSense); 0.1 waiting for server team; 0.3 with phase 3 |
+| 0 Prerequisites | 0.2 done (XLEdge installer same as GLSense); 0.3 fake server done; 0.1 waiting for server team |
 | 1 Installer upgrade fix | GLSense script + build step done (Debug build verified); VM test 1.4 open; XLEdge in phase 6 |
 | 2 Updater | done for GLSense (GLSense.Updater project, in the core zip, signed by post_build.cmd); real install/relaunch checked in phase 5 |
-| 3 Core check / download / verify | not started |
+| 3 Core check / download / verify | done (Utilities\InstallerUpdate\*, 44 harness checks); not called by anything yet |
 | 4 Core prompt / flow | not started |
 | 5 VM test matrix | not started |
 | 6 XLEdge port | not started |
