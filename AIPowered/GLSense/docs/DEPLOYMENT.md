@@ -140,11 +140,17 @@ Until 14-Dec-2026, `GLSense.Contracts` / `GLSense.Shared` / `GLSense.Loader.Core
    - **MSI codes (full release):** compare each new MSI against the one it replaces in orbitbootapp. Read `ProductVersion`, `ProductCode` and `UpgradeCode` with the `WindowsInstaller.Installer` COM object. Check that:
      - the **UpgradeCode is the same** (GLSense `{D4B153A7-1EE7-49BB-94C8-912EC0D469F0}`, XLEdge `{D090F1E0-CA8E-4529-B78D-981652FFF708}`);
      - the **ProductCode is different**;
-     - the **ProductVersion is higher**.
+     - the **ProductVersion is the same or higher**;
+     - the **Upgrade table** has one row, `PREVIOUSVERSIONSINSTALLED` with `Attributes` 512, and no `NEWERPRODUCTFOUND` row.
+       GLSense's setup PostBuildEvent runs `fix_upgrade_table.ps1` for this (OISR-23238; XLEdge: same, once ported). The build
+       output shows `[fix_upgrade_table] Upgrade table after:`. With it, a new 11.1.3 MSI upgrades an installed 11.1.3 in one
+       `msiexec /i` (no uninstall first).
 
-     Otherwise the new MSI installs next to the old add-in instead of replacing it. On 05-Nov-2026 the recreated GLSense installer had the wrong UpgradeCode, fixed in commit `e4aee8e`.
+     Otherwise the new MSI installs next to the old add-in instead of replacing it, or refuses to install over the same version. On 05-Nov-2026 the recreated GLSense installer had the wrong UpgradeCode, fixed in commit `e4aee8e`.
 
 ### C. Sign and archive (full release only)
+
+   The setup project's PreBuildEvent always signs the **Release** shell DLLs, even in a Debug build of the setup project. For a test build of the installer set `ORBIT_SIGN=NONE` first.
 
 7. Sign each MSI with `sign_file.cmd "<msi>" Release` (with `ORBIT_SIGN` not set, `ALL`, or listing the MSI's file name). Check it with `Get-AuthenticodeSignature`: Valid, signer Orbit Analytics.
 8. Copy the MSI, `manifest.json` and zip to the archive folder for the version.

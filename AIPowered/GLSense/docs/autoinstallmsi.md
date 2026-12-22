@@ -26,13 +26,21 @@ When the developer says **"autoinstallmsi.md"**, development of this feature sta
 - Relaunch Excel after install: on by default, off, or a checkbox?
 - Prompt frequency after "Not now": once per MSI date (current design) - confirm.
 
+## Decisions taken at the start (22-Dec-2026)
+
+- Server endpoint details not confirmed yet: build against the local fake server (plan 0.3).
+- One updater per add-in (GLSense.Updater.exe in the GLSense core zip; XLEdge its own). "Install both" is done by
+  the add-in that shows the prompt, passing both MSIs to its updater.
+- Reopen Excel: checkbox in the offer window, ticked by default.
+- After "Not now": no offer again for the same MSI date; a newer MSI date offers again.
+
 ## Status
 
 | Phase | State |
 |---|---|
 | Design / spec | done 22-Dec-2026, waiting for go |
-| 0 Prerequisites | not started |
-| 1 Installer upgrade fix | not started |
+| 0 Prerequisites | 0.2 done (XLEdge installer same as GLSense); 0.1 waiting for server team; 0.3 with phase 3 |
+| 1 Installer upgrade fix | GLSense script + build step done (Debug build verified); VM test 1.4 open; XLEdge in phase 6 |
 | 2 Updater | not started |
 | 3 Core check / download / verify | not started |
 | 4 Core prompt / flow | not started |

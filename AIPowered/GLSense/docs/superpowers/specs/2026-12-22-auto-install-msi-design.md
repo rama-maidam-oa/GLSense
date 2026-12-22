@@ -26,7 +26,8 @@ OISR-23149 (fix log 158) the add-in already knows after login that a newer insta
 | Upgrade table: row 1 VersionMax 11.1.3, attributes 0 (exclusive) -> PREVIOUSVERSIONSINSTALLED; row 2 VersionMin 11.1.3, attributes 258 (detect only, inclusive) -> NEWERPRODUCTFOUND -> `ERRCA_CANCELNEWERVERSION` | Upgrade / CustomAction tables | A new 11.1.3 MSI **refuses** to install over an installed 11.1.3 ("a newer version is already installed"). This is why full releases need uninstall + install today. |
 | `RemoveExistingProducts` at 6550, before `InstallFinalize` 6600 | InstallExecuteSequence | Once the Upgrade table removes the old product, the removal is inside the install transaction: a failure rolls back both |
 | Uninstall cleanup custom action: condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE` | fix log 62 / 73 | A major upgrade keeps `AddinCore\` (Versions, ReleaseHistory.json); a plain uninstall deletes it |
-| MSI size ~11 MB | built MSI | Download is quick; no resume needed |
+| MSI size ~11 MB (XLEdge ~9 MB) | built MSIs | Download is quick; no resume needed |
+| XLEdge's MSI (16-Dec-2026 build) has the same settings: per-user, word count 10, `/privileges=user`, same two Upgrade rows, same cleanup action | XLEdge Upgrade / CustomAction tables | Same fix and same flow for both products |
 | `GLSense.dll` is loaded by every running Excel | add-in architecture | Excel must have exited before msiexec runs |
 
 ## Decisions

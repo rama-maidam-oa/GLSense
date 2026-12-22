@@ -12,7 +12,8 @@ user text and Jira.
 - [ ] 0.1 Download endpoint exists: `{LoginUrl}/web/secure/addon-download?addonKey=GLSENSE|XLEDGE`. Still to confirm
       with the server team (spec "Server endpoints"): Bearer-token auth on `/web/secure`, response headers, 404 case,
       and how the installer details (releaseDate, version, size, sha256, selfInstall) are provided.
-- [ ] 0.2 Check XLEdge's installer the same way (Property, Upgrade, CustomAction tables, summary word count) and note
+- [x] 0.2 (22-Dec: identical to GLSense - per-user, word count 10, adxregistrator /privileges=user, same two
+      Upgrade rows, same cleanup action. Same fix applies.) Check XLEdge's installer the same way (Property, Upgrade, CustomAction tables, summary word count) and note
       the result in the spec. If it needs admin or differs, decide before phase 6.
 - [ ] 0.3 Local fake server for testing: a folder + small `HttpListener` script under `ExcelSmoke\` that serves
       `addon-download` (and the installer details) from a local MSI (test-only, not in the product).
@@ -21,13 +22,14 @@ user text and Jira.
 
 Files: `GLSense\OrbitGLSenseSetups\fix_upgrade_table.ps1` (new), `OrbitGLSense.vdproj` PostBuildEvent, `docs/DEPLOYMENT.md`.
 
-- [ ] 1.1 Script (WindowsInstaller COM, `OpenDatabase(path, 1)`): Upgrade row with ActionProperty
+- [x] 1.1 Script (WindowsInstaller COM, `OpenDatabase(path, 1)`): Upgrade row with ActionProperty
       `PREVIOUSVERSIONSINSTALLED` -> Attributes |= 512 (VersionMaxInclusive); delete the row with
       `NEWERPRODUCTFOUND`; `Commit()`. Idempotent; prints the table before/after; fails the build on error.
-- [ ] 1.2 Run it in the PostBuildEvent after `adxpatch.exe` (the MSI is signed later by `sign_file.cmd`, so
+- [x] 1.2 Run it in the PostBuildEvent after `adxpatch.exe` (the MSI is signed later by `sign_file.cmd`, so
       signing order stays right).
-- [ ] 1.3 DEPLOYMENT.md: full-release check "Upgrade table fixed" (read the table of the built MSI).
-- [ ] 1.4 Verify on the VM (non-admin user): install the current 11.1.3 MSI -> load once (Versions created) ->
+- [x] 1.3 DEPLOYMENT.md: full-release check "Upgrade table fixed" (read the table of the built MSI).
+- [ ] 1.4 Verify on the VM (non-admin user). The 'new' MSI needs its own ProductCode and PackageCode (a test copy with
+      both changed), otherwise msiexec treats it as the same product: install the current 11.1.3 MSI -> load once (Versions created) ->
       install the fixed 11.1.3 MSI with `msiexec /i` -> one product in Programs and Features, add-in loads, Version
       History kept, no UAC. Then force a failure (read-only file in TARGETDIR) -> old add-in still works (rollback).
 
