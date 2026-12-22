@@ -1730,3 +1730,12 @@ there.**
 - Direct snapshot wrote `=(-87251496.11)+D5`, the server's snapshot job `=-87251496.11+D5`. The bracket wrapping of a
   negative balance in a formula with more than the call is removed; the value is the same (Excel applies the minus first).
 - Same change as AIPowered 11.1.3 (its fix log, section 166). Not run in Excel.
+
+## `Drilldowns\BulkRefreshProcess.Json.cs` / `Models\BalanceDtoModel.cs` (sheet refresh error showed "GLSENSE_JSON=>J0" instead of sheet and cells, OISR-23237, 22-Dec-2026)
+
+- A formula whose ledger isn't in the selected cube was sent with no ledger id/coaid; the server's "ledgerId is empty in
+  GLSENSE_JSON=>J0" (our internal request labels) was shown as is. Now the refresh checks every formula's ledger first and stops
+  with "Ledger 'X' is not available in the selected cube 'C'. Formulas: 'Sheet'!$E$14, ..." (max 20 cells); the used ledgers'
+  setup data is loaded first with a "Loading ledger data for 'X'." step; any other server message gets `GLSENSE_JSON=>J<n>`
+  replaced by the real `'Sheet'!$Cell`; no more `ledger-setup-data?ledgerId=0`. Same change as AIPowered 11.1.3 (section 168).
+- **Status:** FinalWorkingCode 11.1.2, 11.1.3, 11.1.3_ADIA. Build-verified. Not run in Excel.
