@@ -110,6 +110,98 @@ Checks stay in the add-in either way: size, SHA256 when the server sends it, and
    a policy/security block, the next logins for the **same** MSI date show no prompt (the old one-line installer
    message instead). A newer MSI date prompts again. The Version History / Reload window keeps working as today.
 
+## User interface
+
+One dedicated window replaces message boxes for this feature: `GLInstallerUpdate` (core, `BaseWindow`, same theme,
+icons and button styles as the other GLSense windows). The updater has its own small window. Same layout in XLEdge,
+only the product name differs. Text is plain language: no internal names, codes or paths in the main text (they go
+to "Details for IT").
+
+### 1. Offer (after login)
+
+```
++--------------------------------------------------------------+
+| (i) A new GLSense installer is available                     |
+|                                                              |
+|   Installed:  11.1.3  (14-Dec-2026)                          |
+|   Available:  11.1.3  (22-Dec-2026)       11 MB              |
+|                                                              |
+|   What happens if you install now                            |
+|   1. The installer is downloaded and checked.                |
+|   2. Excel closes. You are asked to save any open work.      |
+|   3. GLSense is updated. No administrator rights needed.     |
+|   4. Excel opens again.                                      |
+|                                                              |
+|   [x] Reopen Excel when the update is finished               |
+|   [ ] Also update XLEdge (22-Dec-2026)   <- only if newer    |
+|                                                              |
+|  [ Download and Install ]  [ Download only ]  [ Not now ]    |
++--------------------------------------------------------------+
+```
+
+- Default button: Not now (nothing happens by accident). Esc = Not now.
+- If a pre-check blocks installing: the steps list is replaced by the "Can't install on this computer" panel (3),
+  and only Download only / Not now are shown.
+- The Shared / VDI warning is a yellow line above the buttons; installing stays allowed.
+
+### 2. Download and check (same window)
+
+```
+|   Downloading the installer...     6.2 of 11.0 MB  [=====   ] |
+|   Checking the installer...        done                       |
+|                                              [ Cancel ]       |
+```
+
+Then:
+- **Download only:** "Installer saved to Downloads\OrbitGLSense.msi. Double-click it after closing Excel."
+  Buttons: [Open folder] [Close].
+- **Download and Install:** "Excel will now close. Save your work when asked." [Continue] [Cancel].
+  Only after Continue is the updater started; Excel closes after the updater has confirmed it is running.
+
+### 3. Can't install on this computer
+
+```
+| (!) GLSense can't be updated from Excel on this computer     |
+|                                                              |
+|   Why: Your company's security settings stop Excel from      |
+|        starting the installer.                               |
+|   What to do: Install it yourself from the saved file, or    |
+|        send the details below to your IT team.               |
+|                                                              |
+|   Installer: Downloads\OrbitGLSense.msi                      |
+|                                                              |
+|  [ Open folder ]  [ Copy details for IT ]  [ Close ]         |
+```
+
+"Why" and "What to do" come from the outcome code (table in "Blockers"). "Copy details for IT" puts the full details
+text on the clipboard and shows "Copied".
+
+### 4. Updater window (while Excel is closed)
+
+```
++----------------------------------------------+
+| Updating GLSense                             |
+|                                              |
+|  v  Excel closed                             |
+|  >  Installing GLSense...   [=====      ]    |
+|     Installing XLEdge                        |
+|     Reopening Excel                          |
+|                                              |
+|                               [ Cancel ]     |
++----------------------------------------------+
+```
+
+- While waiting: "Waiting for Excel to close. Save your work in Excel if it asks." with the count of Excel windows
+  still open; [Cancel] stops the update (nothing installed).
+- Cancel is disabled once msiexec has started (Windows Installer's own progress bar shows; it can roll back itself).
+- On failure the window shows the same "Why / What to do" panel as (3) and keeps the installer file.
+
+### 5. Result after Excel reopens
+
+A short message once, after the ribbon is up:
+- success: "GLSense was updated to the installer of 22-Dec-2026."
+- failure / blocked: the panel from (3) with that outcome's text.
+
 ## Blockers
 
 ### Part 1 - checked before trying (no admin needed to read)

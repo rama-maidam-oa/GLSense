@@ -8,6 +8,13 @@ When the developer says **"autoinstallmsi.md"**, development of this feature sta
    `git fetch`; ask before pulling.
 3. Ask the developer only what is still open (below), then start at the first unchecked task of the plan.
 4. Tick tasks in the plan as they're done; commit per phase after the developer's OK (no push without OK).
+   Every commit for this feature starts with `OISR-23238` and holds only feature changes (no unrelated fixes), so
+   the feature can be taken out later with `git revert` of those commits.
+   Keep the feature switched off (not called from the post-login check) until it is complete; the wiring is the
+   last commit. 11.1.3 keeps shipping fixes in the meantime, and a DLL-only release must not expose half a feature.
+   Test in Debug only (no signatures). Checkpoint before any feature code: tag `checkpoint/autoinstallmsi-start`.
+   To remove the feature: `git log --oneline --grep OISR-23238 checkpoint/autoinstallmsi-start..` and revert those
+   commits (don't reset to the tag - that would drop other 11.1.3 fixes made since).
 5. Jira: move OISR-23238 Dev-ops Reviewing -> in progress only if the developer asks; comments say "the server".
 
 ## Open questions to ask at the start

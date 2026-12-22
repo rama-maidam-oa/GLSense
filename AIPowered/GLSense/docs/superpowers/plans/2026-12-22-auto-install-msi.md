@@ -73,8 +73,9 @@ Files: `GLSense.Addin.Core\Utilities\PostLoginUpdateCheck.cs`, new `InstallerUpd
 
 - [ ] 4.1 `PostLoginUpdateCheck`: if `GetRequiredInstaller()` or the server date says a newer MSI exists and
       `state.json` doesn't suppress it -> `InstallerUpdateFlow.Offer(...)` instead of today's one-line message.
-- [ ] 4.2 Prompt via `CommonFunctions.GLSenseMessage` with custom captions (as in fix log 146):
-      Download and Install / Download / Not now. Pre-check block -> only Download / Not now + reason.
+- [ ] 4.2 New window `Views\GLInstallerUpdate.xaml(.cs)` (BaseWindow) with the four states of spec "User interface"
+      (offer, download/check, can't install, saved). Render each state off-screen from the built DLL and review
+      screenshots before wiring the flow.
 - [ ] 4.3 Download with the busy overlay step line ("Downloading: x of y MB"); then Download -> copy to the
       Downloads folder + "Open folder"; Install -> copy updater to temp, `Process.Start`, wait <= 15 s for
       `started.flag` (diagnose `BlockedByAsr` / `UpdaterBlocked` otherwise, Excel stays open), then Logout and
