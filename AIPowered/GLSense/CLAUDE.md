@@ -9771,3 +9771,28 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   rule. FinalWorkingCode 11.1.3 / 11.1.3_ADIA have the same code (fixed); 11.1.2 has no attributes row. Formulas already saved
   with Begin/End Balance and a filter still fail until edited in the configurator.
 - **Status:** compile-verified (Debug, unsigned). Not run in Excel.
+
+## 168. Sheet refresh error listed "GLSENSE_JSON=>J0" instead of the sheet and cells; missing ledger sent anyway (OISR-23237, 22-Dec-2026, branch `11.1.3`)
+
+- **Reported (QA02, PostgreSQL cube "04 EBS to Postgress"):** formulas on "Encumbrance AABCJ" use ledger "Vision Belgium",
+  which isn't in the cube. Sheet Refresh failed (HTTP 400) with "ledgerId is empty in GLSENSE_JSON=>J0, coaid is empty in
+  GLSENSE_JSON=>J0, ..." for every balance - no sheet name, no cell.
+- **Cause (add-in, not server):** the JSON refresh sends `excelSheet = "GLSENSE_JSON"` and `excelCell = "J<n>"` (index into
+  the de-duplicated balances); the server only echoes them, and its `msg` was shown as is. `BalanceDto.CreateFromXllParameters`
+  only logged "no matching ledger(s)" and sent the balance with no ledger id/coaid, then called `EnsureLedgerDataLoaded(cube, 0)`
+  (`ledger-setup-data?ledgerId=0`, fails on the server). Ledger setup data was loaded silently inside the request-building loop.
+- **Fix (`Drilldowns\BulkRefreshProcess.Json.cs`, `Models\BalanceDtoModel.cs`; DLL-only):**
+  - After J2, each `J<n>` keeps its real cells (`_jsonCellsOfUnique`).
+  - New `EnsureFormulaLedgersAsync` before any request is built: every formula's ledger (one name or `A;B`, matched as
+    `CreateFromXllParameters` matches it) must be in the selected cube; otherwise the refresh stops with one message per missing
+    ledger: "Ledger 'X' is not available in the selected cube 'C'. Formulas: 'Sheet'!$E$14, $F$14 (+n more)" (max 20 cells,
+    grouped by sheet; an empty ledger argument has its own text). The matched ledgers' setup data is loaded first if not cached,
+    with a "Loading ledger data for 'X'." progress step. A cube without a ledger list is left as before.
+  - Any other server error: `ReplaceRequestLabels` turns `GLSENSE_JSON=>J<n>` into `'Sheet'!$Cell` (+n more for a shared balance).
+  - `CreateFromXllParameters` no longer calls `EnsureLedgerDataLoaded` with ledger id 0.
+- **Same-issue sweep (pattern: internal request labels or unmatched ledgers reaching the user/server):** `GLSENSE_JSON`/`J<n>`
+  are only built in `BulkRefreshProcess.Json.cs` (Sheet/Book Refresh and Snapshot share it). Single-cell refresh (`/balance`) and
+  drilldowns send the real cell address. Same code in FinalWorkingCode 11.1.2/11.1.3/11.1.3_ADIA (fixed); AIPowered 11.1.3_ADIA
+  fixed the same. FWC 11.1.1 has no JSON refresh.
+- **Verified:** builds (AIP/FWC 11.1.3, ADIA both, FWC 11.1.2); `ReplaceRequestLabels`/`FormatCells` checked by reflection
+  (labels replaced, unknown labels kept, `'` doubled, duplicates removed, cap 20 + "(+n more)"). Not run in Excel.

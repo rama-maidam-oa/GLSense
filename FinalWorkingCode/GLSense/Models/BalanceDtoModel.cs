@@ -15,7 +15,7 @@ namespace GLSense.Models
     public class BalanceDto
     {
         public Balances[] balanceDtos { get; set; }
-        static string NormalizeStrings(string s)
+        internal static string NormalizeStrings(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return string.Empty;
 
@@ -322,6 +322,8 @@ namespace GLSense.Models
                 balance.isFunctionalCurrency = true; // Default to true if no matching ledger found
             }
 
+            // OISR-23237: no matched ledger -> nothing to load (ledger-setup-data?ledgerId=0 only fails on the server).
+            if (ledgerId != 0)
             BatchMemo($"ensure|{AppState.Instance.SelectedCube.CubeId}|{ledgerId}", () =>
             {
                 EnsureLedgerDataLoaded(AppState.Instance.SelectedCube.CubeId, ledgerId);
@@ -412,7 +414,7 @@ namespace GLSense.Models
 
             return balance;
         }
-        private static void EnsureLedgerDataLoaded(long cubeId, long ledgerId)
+        internal static void EnsureLedgerDataLoaded(long cubeId, long ledgerId)
         {
             LogUtility.LogDebug($"BalanceDto.EnsureLedgerDataLoaded: CubeId={cubeId}, LedgerId={ledgerId}");
             try
