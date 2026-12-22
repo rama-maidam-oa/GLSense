@@ -9,6 +9,7 @@
 //   to SnapshotOpenXml.
 using GLSense.Helpers;
 using GLSense.Models;
+using GLSense.Repositories;
 using GLSense.Utilities;
 using System;
 using System.Collections.Generic;
@@ -107,6 +108,17 @@ namespace GLSense.Drilldowns
                 }
             }
             LogDebug($"RefreshPerf: JSON calls = {calls.Count:N0}, distinct requests = {uniqueKeys.Count:N0}");
+
+            // OISR-23237: the requests carry "GLSENSE_JSON" / "J<n>" labels; keep each label's real cells for server messages.
+            var cellsOfUnique = new List<(string sheet, string address)>[uniqueKeys.Count];
+            for (int i = 0; i < calls.Count; i++)
+                if (!string.IsNullOrEmpty(keyOfCall[i]) && indexOfKey.TryGetValue(keyOfCall[i], out int cu))
+                    (cellsOfUnique[cu] ??= new List<(string, string)>()).Add((calls[i].Sheet, calls[i].Address));
+            _jsonCellsOfUnique = cellsOfUnique;
+
+            // OISR-23237: every formula's ledger must be in the selected cube (else stop with the real cells), and the
+            // ledger setup data of the ones used is loaded first, with a progress step, before any request is built.
+            await EnsureFormulaLedgersAsync(uniqueParams, cellsOfUnique, token);
 
             // 3. Request DTOs - same builder as the single-cell refresh (POST /balance).
             var dtos = new List<Balances>(uniqueKeys.Count);
@@ -544,6 +556,92 @@ namespace GLSense.Drilldowns
             }
         }
 
+        // OISR-23237: index -> cells of each de-duplicated balance (one "J<n>" can stand for several cells).
+        private List<(string sheet, string address)>?[]? _jsonCellsOfUnique;
+        private const int MaxCellsInMessage = 20;
+
+        private static readonly Regex RequestLabelRegex = new Regex(@"GLSENSE_JSON\s*=>\s*J(\d+)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>OISR-23237: server messages name balances by the request labels; show the worksheet and cell(s) instead.</summary>
+        internal static string ReplaceRequestLabels(string message, List<(string sheet, string address)>?[]? cellsOfUnique)
+        {
+            if (string.IsNullOrEmpty(message) || cellsOfUnique == null) return message;
+            return RequestLabelRegex.Replace(message, m =>
+            {
+                if (!int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int u)
+                    || u < 0 || u >= cellsOfUnique.Length || cellsOfUnique[u] is not { Count: > 0 } cells)
+                    return m.Value;
+                string first = SheetRef(cells[0].sheet) + cells[0].address;
+                return cells.Count == 1 ? first : $"{first} (+{cells.Count - 1:N0} more)";
+            });
+        }
+
+        /// <summary>'Sheet Name'! with embedded apostrophes doubled.</summary>
+        private static string SheetRef(string sheet) => "'" + (sheet ?? string.Empty).Replace("'", "''") + "'!";
+
+        /// <summary>"'S1'!$A$1, $B$2; 'S2'!$C$3 (+n more)": cells grouped by worksheet, at most MaxCellsInMessage listed.</summary>
+        internal static string FormatCells(IEnumerable<(string sheet, string address)> cells)
+        {
+            var all = cells.Distinct().ToList();
+            var shown = all.Take(MaxCellsInMessage)
+                           .GroupBy(c => c.sheet, StringComparer.OrdinalIgnoreCase)
+                           .Select(g => SheetRef(g.Key) + string.Join(", ", g.Select(c => c.address)));
+            string text = string.Join("; ", shown);
+            return all.Count > MaxCellsInMessage ? $"{text} (+{all.Count - MaxCellsInMessage:N0} more)" : text;
+        }
+
+        /// <summary>
+        /// OISR-23237: before any request is built, every formula's ledger (one name, or "A;B") must match a ledger of the
+        /// selected cube, as BalanceDto.CreateFromXllParameters matches it; otherwise the server gets no ledger id/coaid and
+        /// rejects the whole request with internal labels. Stops with the missing ledger(s) and their cells. The setup data
+        /// of the matched ledgers is loaded here, one progress step per ledger, instead of silently inside the DTO loop.
+        /// </summary>
+        private async Task EnsureFormulaLedgersAsync(List<object[]> uniqueParams,
+            List<(string sheet, string address)>?[] cellsOfUnique, CancellationToken token)
+        {
+            var cube = _state.SelectedCube;
+            var cubeLedgers = cube?.Ledgers;
+            if (cube == null || cubeLedgers == null || cubeLedgers.Count == 0) return; // nothing to match against (unchanged)
+
+            var used = new List<LedgerRecord>();
+            var missing = new Dictionary<string, List<(string sheet, string address)>>(StringComparer.Ordinal);
+            for (int u = 0; u < uniqueParams.Count; u++)
+            {
+                string ledgerArg = BalanceDto.NormalizeStrings(uniqueParams[u].Length > 1 ? uniqueParams[u][1]?.ToString() ?? "" : "");
+                var names = ledgerArg.Split(';').Select(n => n.Trim()).ToList();
+                var matched = cubeLedgers.Where(l => names.Contains(l.LedgerName)).ToList();
+                if (matched.Count > 0)
+                {
+                    foreach (var l in matched) if (!used.Any(x => x.LedgerId == l.LedgerId)) used.Add(l);
+                    continue;
+                }
+                if (!missing.TryGetValue(ledgerArg, out var cells)) missing[ledgerArg] = cells = new List<(string, string)>();
+                if (cellsOfUnique[u] != null) cells.AddRange(cellsOfUnique[u]!);
+            }
+
+            if (missing.Count > 0)
+            {
+                var sb = new StringBuilder();
+                foreach (var m in missing)
+                {
+                    string what = m.Key.Length == 0 ? "The ledger argument is empty" : $"Ledger '{m.Key}' is not available in the selected cube '{cube.CubeName}'";
+                    sb.AppendLine($"{what}. Formulas: {FormatCells(m.Value)}");
+                    LogWarn($"OISR-23237: {what}: {m.Value.Count:N0} formula cell(s): {FormatCells(m.Value)}");
+                }
+                sb.Append("Correct the ledger in these formulas, or select a cube that contains the ledger, and refresh again.");
+                throw new Exception(sb.ToString());
+            }
+
+            foreach (var ledger in used)
+            {
+                token.ThrowIfCancellationRequested();
+                if (DataRepository.GetTableItemsCount(cube.CubeId, ledger.LedgerId, "SEGMENTS") > 0) continue;
+                await MessageProgressWindowAsync($"Loading ledger data for '{ledger.LedgerName}'.");
+                LogDebug($"OISR-23237: loading ledger setup data for '{ledger.LedgerName}' (LedgerId={ledger.LedgerId}) before building the requests.");
+                await Task.Run(() => BalanceDto.EnsureLedgerDataLoaded(cube.CubeId, ledger.LedgerId), token);
+            }
+        }
+
         private async Task SendJsonBatchAsync(
             HttpClient client, string url, List<Balances> batch, string label, List<string> uniqueKeys,
             Dictionary<string, (string value, bool cache)> valueOfKey, CancellationToken token)
@@ -601,7 +699,7 @@ namespace GLSense.Drilldowns
                 // Always keep the evidence of a failed request, Debug on or off.
                 if (!_state.DebugLogs)
                     LogWarn($"sheet-balances-json request {label} failed, response: {LargeLogText.ToLogText(text, AppPaths.TempFilesPath, sheetHint)}");
-                string msg = root?["msg"]?.ToString() ?? (text.Length > 500 ? text.Substring(0, 500) : text);
+                string msg = ReplaceRequestLabels(root?["msg"]?.ToString() ?? (text.Length > 500 ? text.Substring(0, 500) : text), _jsonCellsOfUnique);
                 throw new Exception($"sheet-balances-json request {label} failed (HTTP {(int)response.StatusCode}, status '{status}'): {msg}");
             }
 
