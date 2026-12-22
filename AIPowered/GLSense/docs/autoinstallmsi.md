@@ -12,7 +12,8 @@ When the developer says **"autoinstallmsi.md"**, development of this feature sta
 
 ## Open questions to ask at the start
 
-- Server endpoint ready? Exact URLs and JSON (spec "Server endpoint" is a proposal). If not ready, build against
+- Download endpoint is `{LoginUrl}/web/secure/addon-download?addonKey=GLSENSE|XLEDGE`. To confirm: Bearer auth on it?
+  installer details (releaseDate, sha256...) - info endpoint or HEAD headers? (spec "Server endpoints"). If not ready, build against
   the local fake server (plan 0.3).
 - Updater: GLSense-only exe, or one exe shared with XLEdge?
 - Relaunch Excel after install: on by default, off, or a checkbox?

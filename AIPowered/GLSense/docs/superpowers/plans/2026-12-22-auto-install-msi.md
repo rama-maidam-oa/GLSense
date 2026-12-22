@@ -9,12 +9,13 @@ user text and Jira.
 
 ## Phase 0 - prerequisites (before any code)
 
-- [ ] 0.1 Server team confirms the endpoint names and JSON fields (spec "Server endpoint"). Until it exists, the
-      core code talks to an interface that a fake can stand in for (0.3).
+- [ ] 0.1 Download endpoint exists: `{LoginUrl}/web/secure/addon-download?addonKey=GLSENSE|XLEDGE`. Still to confirm
+      with the server team (spec "Server endpoints"): Bearer-token auth on `/web/secure`, response headers, 404 case,
+      and how the installer details (releaseDate, version, size, sha256, selfInstall) are provided.
 - [ ] 0.2 Check XLEdge's installer the same way (Property, Upgrade, CustomAction tables, summary word count) and note
       the result in the spec. If it needs admin or differs, decide before phase 6.
 - [ ] 0.3 Local fake server for testing: a folder + small `HttpListener` script under `ExcelSmoke\` that serves
-      `installer/info` and `installer` from a local MSI (test-only, not in the product).
+      `addon-download` (and the installer details) from a local MSI (test-only, not in the product).
 
 ## Phase 1 - installer: same-version upgrade (option B)
 
@@ -56,7 +57,8 @@ existing HttpClient setup with `StrictCertificateValidator`, no proxy, Bearer to
 `InstallerVerifier.cs` (SHA256 + WinVerifyTrust + signer name), `InstallerUpdateState.cs` (state.json, result.json),
 `InstalledHost.cs` (host `InstallerRelease` via reflection-only read of GLSense.dll; per-user vs machine via `msi.dll`).
 
-- [ ] 3.1 Client: `GetInfoAsync(type)` -> null on 404/error (logged); `DownloadAsync(info, progress, token)` to
+- [ ] 3.1 Client: `GetInfoAsync(addonKey)` (installer details) -> null on 404/error (logged);
+      `DownloadAsync(addonKey, info, progress, token)` from `web/secure/addon-download` to
       `GLSense_Logs\InstallerUpdate\`; size and SHA256 checked; partial file deleted on any failure.
 - [ ] 3.2 Pre-checks per spec part 1, each returning an outcome code + message; pure functions over values read
       from registry/env so they can be self-checked with a harness.

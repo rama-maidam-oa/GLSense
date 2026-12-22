@@ -4,8 +4,8 @@ Date: 22-Dec-2026. Jira: OISR-23238. Scope: GLSense 11.1.3 first, then XLEdge (s
 Status: **design agreed, development not started.** Start point: `docs/autoinstallmsi.md`.
 
 **Both products work the same way.** GLSense and XLEdge must behave identically: same prompt and buttons, same
-pre-checks, blockers, outcome codes and messages (only the product name differs), same server endpoint shape
-(`type=glsense|xledge`), same updater behaviour, same installer Upgrade-table fix, same state/result files and the same
+pre-checks, blockers, outcome codes and messages (only the product name differs), same server endpoints
+(`addonKey=GLSENSE|XLEDGE`), same updater behaviour, same installer Upgrade-table fix, same state/result files and the same
 "Copy details for IT" text. Wherever this document says GLSense, the XLEdge port does the same with its own names. Any
 difference found while porting (for example in XLEdge's installer tables) is decided and written here, not left to
 drift.
@@ -49,22 +49,43 @@ OISR-23149 (fix log 158) the add-in already knows after login that a newer insta
 6. **Every blocked case falls back to Download only** and a "Copy details for IT" text. No silent retries.
 7. **No admin path.** Anything that needs admin rights (prerequisites, per-machine install, policy) is reported, not worked around.
 
-## Server endpoint (to be built by the server team - proposal, confirm the names)
+## Server endpoints
 
-- `GET /rest/secure/orbit-addons/installer/info?type=glsense|xledge` (Bearer token, like the manifests call):
-  ```json
-  { "fileName": "OrbitGLSense.msi", "version": "11.1.3", "releaseDate": "2026-12-22",
-    "size": 11534336, "sha256": "<hex>", "productCode": "{...}", "upgradeCode": "{...}", "selfInstall": true }
-  ```
-  `releaseDate` = the MSI date (`<release_date>` in orbit-artifacts.xml, same as `InstallerRelease`).
-  `selfInstall: false` turns the install option off for that server (Download stays). 404 = no installer published.
-- `GET /rest/secure/orbit-addons/installer?type=glsense|xledge` -> the MSI bytes (`application/octet-stream`).
-- The server never needs to check the hash; the add-in does.
+### Download (built by the server team, 22-Dec-2026)
+
+`GET {LoginUrl}/web/secure/addon-download?addonKey=GLSENSE` (XLEdge: `addonKey=XLEDGE`). `LoginUrl` already ends at
+`/reporting`, e.g. `https://orbit.orbqa02.orbit8.com/reporting/web/secure/addon-download?addonKey=GLSENSE`.
+Returns the MSI the server currently publishes for that add-in. Without a login it answers HTTP 401 (JSON) - checked
+22-Dec-2026 on orbqa02.
+
+To confirm with the server team before coding:
+- **Authentication:** the add-in only has the login Bearer token (as for `/rest/secure/...`). Does `/web/secure/...`
+  accept `Authorization: Bearer <token>`, or does it need the browser session cookie?
+- **Response:** `Content-Type` (`application/octet-stream` / `application/x-msi`), `Content-Disposition` file name,
+  `Content-Length`. HTTP status when no MSI is published for that key (404 expected).
+
+### Installer details (still needed - not part of the download endpoint yet)
+
+The add-in must know whether the published MSI is newer **before** downloading 11 MB at every login. Needed per
+add-in: `releaseDate` (yyyy-MM-dd, = `<release_date>` in orbit-artifacts.xml and `InstallerRelease` in the build),
+`version`, `size`, `sha256`, and optionally `selfInstall` (false = the server turns installing off; Download stays).
+Any of these forms works; ask the server team which one they prefer:
+- a small JSON endpoint, e.g. `GET {LoginUrl}/web/secure/addon-download/info?addonKey=GLSENSE` with
+  `{ "fileName", "version", "releaseDate", "size", "sha256", "selfInstall" }`;
+- or the same fields as response headers on a `HEAD` request to the download URL
+  (e.g. `X-Release-Date`, `X-Version`, `X-SHA256`, `Content-Length`).
+
+Until this exists, the add-in decides "newer installer needed" only from the existing OISR-23149 check
+(`GetRequiredInstaller()`, i.e. a newer DLL release on the server needs a later MSI). That misses an MSI that is
+published without a newer DLL release.
+
+Checks stay in the add-in either way: size, SHA256 when the server sends it, and the Authenticode publisher
+"Orbit Analytics" (always, even without SHA256). The server never needs to check the hash.
 
 ## Flow
 
 1. **Trigger.** After login, `PostLoginUpdateCheck` gets `GetRequiredInstaller()` (a newer zip needs a later MSI).
-   New: also call `installer/info`; if its `releaseDate` is later than the installed host's `InstallerRelease`, an
+   New: also read the installer details (see "Server endpoints"); if their `releaseDate` is later than the installed host's `InstallerRelease`, an
    installer update exists even when no zip asks for it. Not found / error -> log only; login continues.
 2. **Pre-checks** (section "Blockers", part 1). A blocking pre-check -> prompt offers only Download + Not now, with the reason.
 3. **Prompt** (GLMessageWindow, custom captions): "A new GLSense installer is available (released dd-MMM-yyyy)."
