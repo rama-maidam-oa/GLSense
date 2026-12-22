@@ -39,18 +39,20 @@ Files: new project `GLSense.Updater` (WinForms, .NET 4.8.1, no NuGet), `GLSense.
 (ProjectReference so the exe lands in the core's bin and zip), `GLSense.Addin.Core\post_build.cmd` (sign the exe like
 the core DLL).
 
-- [ ] 2.1 Args: `--msi` (1..2), `--excel-pids`, `--result`, `--started`, `--log-dir`, `--relaunch`. Writes
+- [x] 2.1 Args (`--msi Product=Path`, repeatable): `--msi` (1..2), `--excel-pids`, `--result`, `--started`, `--log-dir`, `--relaunch`. Writes
       `started.flag` as its first action.
-- [ ] 2.2 Wait window: "Waiting for Excel to close..." with Wait / Cancel; waits for every `EXCEL.EXE` in the
+- [x] 2.2 Wait window: "Waiting for Excel to close..." with Wait / Cancel; waits for every `EXCEL.EXE` in the
       current session (WTS session id); 10-minute timeout then asks; Cancel -> result `ExcelStillRunning`/`Cancelled`.
-- [ ] 2.3 Run `msiexec /i "<msi>" /passive /norestart /l*v "<log>"` per MSI; 1618 retry 3 x 20 s.
-- [ ] 2.4 Diagnosis: map exit codes; read `Microsoft-Windows-AppLocker/MSI and Script` 8004 and
+- [x] 2.3 Run `msiexec /i "<msi>" /passive /norestart /l*v "<log>"` per MSI; 1618 retry 3 x 20 s.
+- [x] 2.4 Diagnosis (AppLocker 8004 only - Defender 1121 concerns Excel starting the updater, so the core checks it): map exit codes; read `Microsoft-Windows-AppLocker/MSI and Script` 8004 and
       `Microsoft-Windows-Windows Defender/Operational` 1121 since start time (ignore access errors); first
       `Error 1xxx` line from the log. Write `result.json` (`{ outcome, exitCode, msi, log, eventId, ruleId, when }`).
-- [ ] 2.5 `--relaunch`: start Excel via `ShellExecute("excel.exe")` after success.
-- [ ] 2.6 Self-check: a test mode `--self-test` that runs the exit-code mapping table and writes PASS/FAIL (no
+- [x] 2.5 (code done; real check needs a real MSI install -> VM, phase 5) `--relaunch`: start Excel via `ShellExecute("excel.exe")` after success.
+- [x] 2.6 Self-check (20 checks, writes %TEMP%\GLSense.Updater.selftest.txt): a test mode `--self-test` that runs the exit-code mapping table and writes PASS/FAIL (no
       separate test project, matching the repo).
-- [ ] 2.7 Verify: run it by hand with a fake MSI path, a real MSI, and an Excel that is kept open.
+- [x] 2.7 (22-Dec, dev PC: missing MSI -> UpdaterError; real Excel open -> waits, Excel closed -> msiexec ran,
+      invalid MSI -> 1620 InstallFailed; X while waiting -> Cancelled, no msiexec; screenshots reviewed. A real install
+      and relaunch are left to the VM.) Verify: run it by hand with a fake MSI path, a real MSI, and an Excel that is kept open.
 
 ## Phase 3 - core: check, pre-checks, download, verify
 

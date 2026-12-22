@@ -63,6 +63,8 @@ REM before MSBuild copied them here. Re-signing those copies would just waste
 REM a signing operation. See sign_file.cmd's own header comment for the full
 REM reasoning.
 call "%SOLUTION_DIR%\sign_file.cmd" "%CORE_BIN_DIR%\GLSense.Addin.Core.dll" "%CONFIG%"
+REM OISR-23238: the MSI updater ships in the zip and is started as its own process, so it must be signed.
+call "%SOLUTION_DIR%\sign_file.cmd" "%CORE_BIN_DIR%\GLSense.Updater.exe" "%CONFIG%"
 
 REM x86\SQLite.Interop.dll / x64\SQLite.Interop.dll already carry a valid
 REM vendor (System.Data.SQLite) signature - confirmed via

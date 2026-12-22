@@ -512,6 +512,11 @@
       <Project>{05bee008-89f7-4036-a110-0703d594f782}</Project>
       <Name>GLSense.Loader.Core</Name>
     </ProjectReference>
+    <!-- OISR-23238: not used by code; copies GLSense.Updater.exe into this bin so it ships in the core zip. -->
+    <ProjectReference Include="..\GLSense.Updater\GLSense.Updater.csproj">
+      <Project>{b6692444-4633-44ff-96c1-f72c1030dd7f}</Project>
+      <Name>GLSense.Updater</Name>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <!-- Company logo for GLAbout.xaml, ported from FinalWorkingCode's Images\orbit_logo.png

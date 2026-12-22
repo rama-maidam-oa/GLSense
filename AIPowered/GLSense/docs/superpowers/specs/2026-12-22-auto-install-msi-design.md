@@ -98,7 +98,7 @@ Checks stay in the add-in either way: size, SHA256 when the server sends it, and
 5. **Download** button: copy the verified file to the user's Downloads folder, show "Saved to ... [Open folder]". Done.
 6. **Download and Install**:
    1. Copy `GLSense.Updater.exe` to `InstallerUpdate\updater\`, start it with:
-      `--msi "<path>" [--msi "<xledge msi>"] --excel-pids <pid list> --result "<result.json>" --started "<started.flag>" --log-dir "<dir>" [--relaunch]`
+      `--msi "GLSense=<path>" [--msi "XLEdge=<path>"] --excel-pids <pid list> --result "<result.json>" --started "<started.flag>" --log-dir "<dir>" [--relaunch]`
    2. Wait <= 15 s for `started.flag`. Missing -> blocked by security software (see diagnosis), stop, Excel stays.
    3. Log out cleanly (same as Logout), then `Application.Quit`.
    4. Updater: window "Waiting for Excel to close..." (Wait / Cancel). Waits until **all** `EXCEL.EXE` of this user
