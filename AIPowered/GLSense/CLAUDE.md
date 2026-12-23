@@ -9796,3 +9796,18 @@ SafeCheckBoxTemplate in FWC). Still open in both: segment picker list sort (121 
   fixed the same. FWC 11.1.1 has no JSON refresh.
 - **Verified:** builds (AIP/FWC 11.1.3, ADIA both, FWC 11.1.2); `ReplaceRequestLabels`/`FormatCells` checked by reflection
   (labels replaced, unknown labels kept, `'` doubled, duplicates removed, cap 20 + "(+n more)"). Not run in Excel.
+
+## 169. Per-segment cell references: the 2nd one shown as the Journal Line Attributes reference (OISR-23247, 23-Dec-2026, branches `11.1.3` / `11.1.3_ADIA`)
+
+- **Reported (QA, 11.1.2.3):** a formula whose segments are each a cell reference (`...,"",Sheet32!$E6,Sheet32!$E7,...,
+  Sheet32!$E10,"")`) reopened with `Sheet32!$E7` (Department) in the Journal Line Attributes reference box, and Insert then
+  wrote it as the filter.
+- **Cause:** `ProcessJournalLineAttributes` (section 150) read the filter from index 12 when arg 11 is a reference and
+  `AccountAssignmentField.ComboValue` contains ";". The per-segment branch of `ProcessAccountAssignments` also joins the
+  segment values with ";", so any formula whose first segment is a reference was read as the one-reference form.
+- **Fix:** the one-reference form is detected by `AccountAssignmentField.RefValue == arg11`, which only that branch sets.
+- **Same-issue sweep (pattern: telling the one-reference form from per-segment arguments):** `ProcessAccountAssignments`
+  itself uses the resolved value of arg 11 (correct). Refresh/drilldown find the filter with
+  `JournalLineAttributeFilter.FindInArguments` on evaluated values (`ATTRIBUTE` prefix) - not affected. Same code in
+  FinalWorkingCode 11.1.3 / 11.1.3_ADIA, fixed the same.
+- **Status:** AIPowered 11.1.3 and 11.1.3_ADIA; build-verified (Debug). Not run in Excel.
