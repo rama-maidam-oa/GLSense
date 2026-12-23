@@ -1876,3 +1876,11 @@ in code, not only by fix log. Ported (AIP section in brackets where one exists):
   setup data is loaded first with a "Loading ledger data for 'X'." step; any other server message gets `GLSENSE_JSON=>J<n>`
   replaced by the real `'Sheet'!$Cell`; no more `ledger-setup-data?ledgerId=0`. Same change as AIPowered 11.1.3 (section 168).
 - **Status:** FinalWorkingCode 11.1.2, 11.1.3, 11.1.3_ADIA. Build-verified. Not run in Excel.
+
+## `ViewModels\GLConfiguratorViewModel.cs` (per-segment cell references: the 2nd one shown as the Journal Line Attributes reference, OISR-23247, 23-Dec-2026)
+
+- A formula with every segment as a cell reference reopened with the 2nd segment's reference as the Journal Line Attributes
+  reference (the filter was read from index 12 whenever arg 11 is a reference, since the per-segment Account Assignment value
+  also contains ";"). The one-reference form is now detected by `AccountAssignmentField.RefValue == arg11`. Same change as
+  AIPowered 11.1.3 (section 169).
+- **Status:** FinalWorkingCode 11.1.3, 11.1.3_ADIA. Build-verified. Not run in Excel.

@@ -2269,7 +2269,10 @@ namespace GLSense.Addin.Core.ViewModels
         private async Task ProcessJournalLineAttributes(List<string> FuncArgs)
         {
             string arg11 = GetFormulaTextAt(FuncArgs, 11);
-            bool oneAccountReference = ExcelRangeHelper.IsRealRange(arg11) && (AccountAssignmentField.ComboValue?.ToString() ?? "").Contains(";");
+            // OISR-23247: only ProcessAccountAssignments' one-reference branch sets RefValue (to arg11); the per-segment
+            // branch joins the segments with ";" too, so ComboValue can't tell the two forms apart.
+            bool oneAccountReference = ExcelRangeHelper.IsRealRange(arg11)
+                && string.Equals(AccountAssignmentField.RefValue?.Trim(), arg11, StringComparison.OrdinalIgnoreCase);
             int index = oneAccountReference ? 12 : 11 + (ConfiguratorSegments?.Count ?? 0);
             string raw = FuncArgs != null && index < FuncArgs.Count ? FuncArgs[index] : string.Empty;
 
